@@ -189,7 +189,7 @@ export function App() {
 
                 <div className="space-y-5 lg:col-span-5">
                   <TicketDraftPanel incident={activeIncident} />
-                  <AnalystChat analysis={analysis} />
+                  <AnalystChat key={analysis.analysis_id} analysis={analysis} />
                 </div>
               </div>
             ) : (
