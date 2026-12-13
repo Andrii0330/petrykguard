@@ -156,5 +156,6 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     mode: Literal["gemini", "openai", "deterministic"]
+    fallback_reason: str | None = None
     referenced_incidents: list[str] = Field(default_factory=list)
     referenced_techniques: list[str] = Field(default_factory=list)

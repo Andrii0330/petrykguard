@@ -124,6 +124,15 @@ def _deterministic_answer(question: str, analysis: AnalysisResponse) -> ChatResp
     )
 
 
+def _fallback_answer(
+    question: str,
+    analysis: AnalysisResponse,
+    reason: str,
+) -> ChatResponse:
+    response = _deterministic_answer(question, analysis)
+    return response.model_copy(update={"fallback_reason": reason})
+
+
 async def answer_analyst_question(
     question: str,
     analysis: AnalysisResponse,
@@ -185,5 +194,31 @@ async def answer_analyst_question(
                 for n in inc.attack_tree
             ],
         )
-    except Exception:
-        return _deterministic_answer(question, analysis)
+    except httpx.HTTPStatusError as exc:
+        provider = "Gemini" if mode == "gemini" else "OpenAI"
+        reason = (
+            f"{provider} повернув HTTP {exc.response.status_code}; "
+            "показано офлайн-відповідь."
+        )
+        return _fallback_answer(question, analysis, reason)
+    except httpx.TimeoutException:
+        provider = "Gemini" if mode == "gemini" else "OpenAI"
+        return _fallback_answer(
+            question,
+            analysis,
+            f"{provider} не відповів вчасно; показано офлайн-відповідь.",
+        )
+    except httpx.RequestError:
+        provider = "Gemini" if mode == "gemini" else "OpenAI"
+        return _fallback_answer(
+            question,
+            analysis,
+            f"Не вдалося з’єднатися з {provider}; показано офлайн-відповідь.",
+        )
+    except (IndexError, KeyError, TypeError, json.JSONDecodeError):
+        provider = "Gemini" if mode == "gemini" else "OpenAI"
+        return _fallback_answer(
+            question,
+            analysis,
+            f"{provider} повернув неочікувану відповідь; показано офлайн-відповідь.",
+        )

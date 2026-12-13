@@ -1,7 +1,7 @@
 import { Bot, Send, User } from 'lucide-react';
 import { useState } from 'react';
 import { sendAnalystChat } from '../api/socClient';
-import type { AnalysisResponse, ChatMessage } from '../types/soc';
+import type { AnalysisResponse, ChatMessage, ChatResponse } from '../types/soc';
 
 interface Props {
   analysis: AnalysisResponse;
@@ -14,8 +14,17 @@ const QUICK_PROMPTS = [
   'Які техніки MITRE ATT&CK зафіксовані в атаці?',
 ];
 
+const MODE_LABELS: Record<ChatResponse['mode'], string> = {
+  gemini: 'Gemini',
+  openai: 'OpenAI',
+  deterministic: 'Офлайн',
+};
+
 export function AnalystChat({ analysis }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [responseModes, setResponseModes] = useState<
+    Record<number, Pick<ChatResponse, 'mode' | 'fallback_reason'>>
+  >({});
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +43,13 @@ export function AnalystChat({ analysis }: Props) {
         analysis,
         history: nextHistory,
       });
+      setResponseModes((current) => ({
+        ...current,
+        [nextHistory.length]: {
+          mode: resp.mode,
+          fallback_reason: resp.fallback_reason,
+        },
+      }));
       setMessages([...nextHistory, { role: 'assistant', content: resp.answer }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Помилка запиту до чат-асистента');
@@ -54,8 +70,8 @@ export function AnalystChat({ analysis }: Props) {
             AI-асистент аналітика SOC
           </h2>
         </div>
-        <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-          mode: {analysis.llm_mode}
+        <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+          Налаштовано: {MODE_LABELS[analysis.llm_mode]}
         </span>
       </div>
 
@@ -90,14 +106,32 @@ export function AnalystChat({ analysis }: Props) {
               {msg.role === 'assistant' && (
                 <Bot className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
               )}
-              <div
-                className={`max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2 leading-relaxed ${
-                  msg.role === 'user'
-                    ? 'bg-sky-500/20 text-sky-100'
-                    : 'border border-slate-800 bg-[#0F1624] text-slate-200'
-                }`}
-              >
-                {msg.content}
+              <div className="max-w-[90%]">
+                {msg.role === 'assistant' && responseModes[idx] && (
+                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                      {MODE_LABELS[responseModes[idx].mode]}
+                    </span>
+                    {responseModes[idx].fallback_reason && (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-[11px] leading-relaxed text-amber-300"
+                      >
+                        {responseModes[idx].fallback_reason}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div
+                  className={`whitespace-pre-wrap rounded-lg px-3 py-2 leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'bg-sky-500/20 text-sky-100'
+                      : 'border border-slate-800 bg-[#0F1624] text-slate-200'
+                  }`}
+                >
+                  {msg.content}
+                </div>
               </div>
               {msg.role === 'user' && (
                 <User className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
@@ -107,7 +141,11 @@ export function AnalystChat({ analysis }: Props) {
         )}
       </div>
 
-      {error && <p className="mb-2 text-xs text-red-400">{error}</p>}
+      {error && (
+        <p role="alert" className="mb-2 text-xs text-red-400">
+          {error}
+        </p>
+      )}
 
       <form
         onSubmit={(e) => {

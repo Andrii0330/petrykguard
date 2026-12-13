@@ -99,6 +99,7 @@ export interface ChatMessage {
 export interface ChatResponse {
   answer: string;
   mode: 'gemini' | 'openai' | 'deterministic';
+  fallback_reason?: string | null;
   referenced_incidents: string[];
   referenced_techniques: string[];
 }

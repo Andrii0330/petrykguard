@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.models import ChatResponse
 
 
 client = TestClient(app)
@@ -44,3 +45,37 @@ def test_analyze_and_chat_end_to_end():
     assert "DC01.kness.local" in chat["answer"]
     assert "svc_backup" in chat["answer"]
     assert len(chat["referenced_techniques"]) >= 1
+
+
+def test_chat_endpoint_includes_fallback_reason(monkeypatch):
+    async def fallback_answer(question, analysis, history):
+        return ChatResponse(
+            answer="Відповідь сформовано офлайн.",
+            mode="deterministic",
+            fallback_reason="Gemini повернув HTTP 503; показано офлайн-відповідь.",
+        )
+
+    monkeypatch.setattr("app.main.answer_analyst_question", fallback_answer)
+    response = client.post(
+        "/api/chat",
+        json={
+            "question": "Що робити?",
+            "analysis": {
+                "analysis_id": "TRIAGE-TEST",
+                "triage_duration_ms": 1,
+                "llm_mode": "deterministic",
+                "noise_stats": {
+                    "raw_events": 0,
+                    "parsed_events": 0,
+                    "suppressed_events": 0,
+                    "high_signal_events": 0,
+                    "noise_reduction_pct": 0,
+                },
+                "incidents": [],
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["mode"] == "deterministic"
+    assert "HTTP 503" in response.json()["fallback_reason"]
