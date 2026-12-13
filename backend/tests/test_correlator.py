@@ -60,3 +60,25 @@ def test_sample_kness_dataset_meets_kpi():
     assert noise_stats.noise_reduction_pct >= 70.0
     assert len(incidents) >= 1
     assert incidents[0].priority in {"CRITICAL", "HIGH"}
+
+
+def test_demo_samples_meet_noise_and_volume_kpis():
+    samples_dir = Path(__file__).resolve().parents[2] / "data" / "samples"
+
+    noise_events, noise_warnings = parse_logs(
+        (samples_dir / "kness_noise_storm.log").read_text(encoding="utf-8")
+    )
+    noise_stats, noise_incidents = analyze_events(
+        noise_events,
+        MitreCatalog.load_default(),
+    )
+    assert noise_warnings == []
+    assert noise_stats.noise_reduction_pct > 95.0
+    assert len(noise_incidents) == 1
+
+    volume_events, volume_warnings = parse_logs(
+        (samples_dir / "kness_high_volume_2000.log").read_text(encoding="utf-8")
+    )
+    volume_stats, _ = analyze_events(volume_events, MitreCatalog.load_default())
+    assert volume_warnings == []
+    assert volume_stats.raw_events >= 2000
