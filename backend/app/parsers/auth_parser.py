@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from app.models import NormalizedEvent
-from app.parsers.common import ISO_PREFIX_RE, SYSLOG_BSD_RE, extract_kv, parse_timestamp
+from app.parsers.common import ISO_PREFIX_RE, SYSLOG_BSD_RE, extract_kv, parse_timestamp, tag_command_signals
 
 AUTH_PROGRAMS = {"sshd", "sudo", "su", "pam", "useradd", "usermod", "login", "vpn-auth"}
 
@@ -19,6 +19,10 @@ SUDO_RE = re.compile(
     r"(?P<user>\S+)\s*:\s*.*USER=(?P<target>\S+)\s*;\s*COMMAND=(?P<cmd>.+)$"
 )
 USER_CREATE_RE = re.compile(r"new user:\s*name=(?P<user>[^,\s]+)", re.I)
+GROUP_ADD_RE = re.compile(
+    r"add\s+'(?P<user>[^']+)'\s+to\s+(?:shadow\s+)?group\s+'(?P<group>sudo|wheel|root|admin|docker)'",
+    re.I,
+)
 
 
 def _split_syslog_header(line: str) -> tuple[str, str, str, str] | None:
@@ -80,10 +84,23 @@ def parse_auth_line(line: str, event_id: str) -> NormalizedEvent | None:
         cmd = m_sudo.group("cmd").strip()
         if m_sudo.group("target") == "root":
             tags.append("sudo_root")
+        tags.extend(t for t in tag_command_signals(cmd) if t not in tags)
     elif m_u := USER_CREATE_RE.search(msg):
         action = "ACCOUNT_CREATED"
         user = m_u.group("user")
         tags.append("account_create")
+    elif m_grp := GROUP_ADD_RE.search(msg):
+        action = "PRIV_GROUP_ADD"
+        user = m_grp.group("user")
+        tags.append("priv_group_modify")
+    elif "vpn" in prog_low or "vpn" in msg.lower():
+        low_msg = msg.lower()
+        if any(w in low_msg for w in ("failed", "invalid", "denied", "mfa_fail", "bad_password")):
+            action = "AUTH_FAIL"
+            tags.extend(["auth_failure", "vpn_auth_failure"])
+        elif any(w in low_msg for w in ("connected", "authenticated", "session_start", "accepted", "success")):
+            action = "AUTH_SUCCESS"
+            tags.extend(["auth_success", "vpn_auth_success"])
     elif "pam_unix" in msg and ("session opened" in msg or "session closed" in msg):
         if "cron" in msg.lower():
             is_noise = True

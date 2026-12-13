@@ -5,13 +5,14 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.correlator import analyze_events
-from app.llm_advisor import answer_analyst_question, detect_llm_mode
+from app.correlator import DEFAULT_CORRELATION_WINDOW_MINUTES, analyze_events
+from app.llm_advisor import answer_analyst_question, detect_llm_mode, enrich_incidents_with_llm
 from app.mitre import MitreCatalog
 from app.models import AnalysisResponse, AnalyzeTextRequest, ChatRequest, ChatResponse
 from app.parsers.common import parse_timestamp
@@ -21,11 +22,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(REPO_ROOT / ".env")
 
 SAMPLES_DIR = REPO_ROOT / "data" / "samples"
+SAMPLE_EXTENSIONS = (".log", ".csv", ".jsonl", ".xml", ".txt")
 MITRE_CATALOG = MitreCatalog.load_default()
+DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MiB
+
+
+def get_max_upload_bytes() -> int:
+    raw = os.getenv("MAX_UPLOAD_BYTES")
+    if raw and raw.isdigit():
+        return max(1024, int(raw))
+    return DEFAULT_MAX_UPLOAD_BYTES
+
 
 app = FastAPI(
     title="KNESS SOC AI Incident Assistant",
-    version="0.1.0",
+    version="0.2.0",
     description="Alert correlation, noise suppression, MITRE ATT&CK mapping, and SOC triage assistant.",
 )
 
@@ -43,14 +54,25 @@ app.add_middleware(
 )
 
 
-def _run_triage(
+async def _run_triage(
     raw_logs: str,
     start_time: datetime | None,
     end_time: datetime | None,
+    correlation_window_minutes: int = DEFAULT_CORRELATION_WINDOW_MINUTES,
+    language: Literal["uk", "en"] = "uk",
+    enrich_tickets_with_llm: bool = True,
 ) -> AnalysisResponse:
     started = time.perf_counter()
     events, warnings = parse_logs(raw_logs, start_time=start_time, end_time=end_time)
-    noise_stats, incidents = analyze_events(events, MITRE_CATALOG)
+    noise_stats, incidents = analyze_events(
+        events,
+        MITRE_CATALOG,
+        correlation_window_minutes=correlation_window_minutes,
+        language=language,
+    )
+    if enrich_tickets_with_llm and incidents:
+        incidents = await enrich_incidents_with_llm(incidents, MITRE_CATALOG, language=language)
+
     elapsed_ms = max(1, int((time.perf_counter() - started) * 1000))
     return AnalysisResponse(
         analysis_id=f"TRIAGE-{uuid.uuid4().hex[:8].upper()}",
@@ -61,6 +83,7 @@ def _run_triage(
         parse_warnings=warnings[:20],
         window_start=start_time,
         window_end=end_time,
+        correlation_window_minutes=correlation_window_minutes,
     )
 
 
@@ -77,7 +100,11 @@ def health() -> dict[str, object]:
 def list_samples() -> dict[str, list[dict[str, object]]]:
     samples: list[dict[str, object]] = []
     if SAMPLES_DIR.is_dir():
-        for path in sorted(SAMPLES_DIR.glob("*.log")):
+        candidates = [
+            p for p in sorted(SAMPLES_DIR.iterdir())
+            if p.is_file() and p.suffix.lower() in SAMPLE_EXTENSIONS
+        ]
+        for path in candidates:
             line_count = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
             samples.append(
                 {
@@ -91,8 +118,14 @@ def list_samples() -> dict[str, list[dict[str, object]]]:
 
 @app.get("/api/samples/{sample_id}")
 def get_sample(sample_id: str) -> dict[str, str]:
-    target = (SAMPLES_DIR / f"{sample_id}.log").resolve()
-    if not target.is_relative_to(SAMPLES_DIR.resolve()) or not target.is_file():
+    base_dir = SAMPLES_DIR.resolve()
+    target: Path | None = None
+    for ext in SAMPLE_EXTENSIONS:
+        candidate = (SAMPLES_DIR / f"{sample_id}{ext}").resolve()
+        if candidate.is_relative_to(base_dir) and candidate.is_file():
+            target = candidate
+            break
+    if target is None:
         raise HTTPException(status_code=404, detail="Sample dataset not found")
     return {
         "id": sample_id,
@@ -101,8 +134,15 @@ def get_sample(sample_id: str) -> dict[str, str]:
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)
-def analyze_text(payload: AnalyzeTextRequest) -> AnalysisResponse:
-    return _run_triage(payload.raw_logs, payload.start_time, payload.end_time)
+async def analyze_text(payload: AnalyzeTextRequest) -> AnalysisResponse:
+    return await _run_triage(
+        raw_logs=payload.raw_logs,
+        start_time=payload.start_time,
+        end_time=payload.end_time,
+        correlation_window_minutes=payload.correlation_window_minutes,
+        language=payload.language,
+        enrich_tickets_with_llm=payload.enrich_tickets_with_llm,
+    )
 
 
 @app.post("/api/analyze/upload", response_model=AnalysisResponse)
@@ -110,12 +150,32 @@ async def analyze_upload(
     file: UploadFile = File(...),
     start_time: str | None = Form(default=None),
     end_time: str | None = Form(default=None),
+    correlation_window_minutes: int = Form(default=DEFAULT_CORRELATION_WINDOW_MINUTES),
+    language: Literal["uk", "en"] = Form(default="uk"),
+    enrich_tickets_with_llm: bool = Form(default=True),
 ) -> AnalysisResponse:
-    raw_bytes = await file.read()
+    max_bytes = get_max_upload_bytes()
+    raw_bytes = await file.read(max_bytes + 1)
+    if len(raw_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Uploaded log file exceeds maximum size of {max_bytes} bytes",
+        )
+    if not raw_bytes.strip():
+        raise HTTPException(status_code=400, detail="Uploaded log file is empty")
+
     raw_text = raw_bytes.decode("utf-8", errors="replace")
     parsed_start = parse_timestamp(start_time) if start_time else None
     parsed_end = parse_timestamp(end_time) if end_time else None
-    return _run_triage(raw_text, parsed_start, parsed_end)
+    clamped_window = min(1440, max(1, correlation_window_minutes))
+    return await _run_triage(
+        raw_logs=raw_text,
+        start_time=parsed_start,
+        end_time=parsed_end,
+        correlation_window_minutes=clamped_window,
+        language=language,
+        enrich_tickets_with_llm=enrich_tickets_with_llm,
+    )
 
 
 @app.post("/api/chat", response_model=ChatResponse)

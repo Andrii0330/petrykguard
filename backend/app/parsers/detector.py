@@ -7,8 +7,14 @@ from datetime import datetime
 from app.models import NormalizedEvent
 from app.parsers.auth_parser import parse_auth_line
 from app.parsers.common import to_utc
-from app.parsers.syslog_parser import parse_syslog_line
-from app.parsers.windows_parser import _build_windows_event, parse_windows_json, parse_windows_xml
+from app.parsers.syslog_parser import parse_cef_line, parse_syslog_line
+from app.parsers.windows_parser import (
+    _build_windows_event,
+    looks_like_windows_csv,
+    parse_windows_csv,
+    parse_windows_json,
+    parse_windows_xml,
+)
 
 XML_EVENT_RE = re.compile(r"<Event\b[^>]*>.*?</Event>", re.S)
 
@@ -50,6 +56,13 @@ def parse_logs(
         except json.JSONDecodeError:
             pass
 
+    # Support EVTX / SIEM exported CSV payloads
+    first_line = stripped.splitlines()[0].strip()
+    if looks_like_windows_csv(first_line):
+        csv_events, csv_warnings = parse_windows_csv(stripped, next_id)
+        csv_events.sort(key=lambda e: e.timestamp)
+        return _filter_window(csv_events, start_utc, end_utc), csv_warnings
+
     # Extract multi-line XML <Event> blocks if present, leaving remaining lines
     remaining = raw_text
     if "<Event" in remaining:
@@ -72,6 +85,8 @@ def parse_logs(
         ev: NormalizedEvent | None = None
         if line.startswith("{"):
             ev = parse_windows_json(line, next_id())
+        elif line.startswith("CEF:"):
+            ev = parse_cef_line(line, next_id())
         else:
             ev = parse_auth_line(line, next_id())
             if ev is None:

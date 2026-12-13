@@ -62,6 +62,8 @@ class AttackNode(BaseModel):
     evidence_event_ids: list[str] = Field(default_factory=list)
     sample_raw_logs: list[str] = Field(default_factory=list)
     parent_node_id: str | None = None
+    parent_node_ids: list[str] = Field(default_factory=list)
+    pivot_reason: str | None = None
 
 
 class TicketDraft(BaseModel):
@@ -78,6 +80,8 @@ class TicketDraft(BaseModel):
     mitre_techniques: list[str] = Field(default_factory=list)
     containment_steps: list[str] = Field(default_factory=list)
     markdown: str
+    language: Literal["uk", "en"] = "uk"
+    enriched_by_llm: bool = False
 
 
 class IncidentChain(BaseModel):
@@ -129,6 +133,7 @@ class AnalysisResponse(BaseModel):
     parse_warnings: list[str] = Field(default_factory=list)
     window_start: datetime | None = None
     window_end: datetime | None = None
+    correlation_window_minutes: int = 120
 
 
 class AnalyzeTextRequest(BaseModel):
@@ -138,6 +143,9 @@ class AnalyzeTextRequest(BaseModel):
     start_time: datetime | None = None
     end_time: datetime | None = None
     scenario_name: str | None = None
+    correlation_window_minutes: int = Field(default=120, ge=1, le=1440)
+    language: Literal["uk", "en"] = "uk"
+    enrich_tickets_with_llm: bool = True
 
 
 class ChatMessage(BaseModel):
