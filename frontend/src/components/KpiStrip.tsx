@@ -15,22 +15,22 @@ export function KpiStrip({ analysis }: Props) {
   return (
     <section aria-label="Метрики ефективності тріажу" className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="border border-cyan-500/45 bg-neutral-950 p-4">
-          <div className="flex items-center justify-between text-xs font-bold text-neutral-300 uppercase">
+        <div className="border border-white/80 bg-neutral-950 p-4">
+          <div className="flex items-center justify-between text-xs font-bold text-white uppercase">
             <span>СИРИХ ПОДІЙ У ВИБІРЦІ</span>
-            <Activity className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+            <Activity className="h-4 w-4 text-white" aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-3xl font-bold text-cyan-400">{stats.raw_events}</p>
-          <p className="mt-1 text-xs text-neutral-400">
+          <p className="mt-1 text-xs text-neutral-200">
             ВИСОКОСИГНАЛЬНИХ:{' '}
             <span className="font-mono font-bold text-amber-300">{stats.high_signal_events}</span>
           </p>
         </div>
 
-        <div className="border border-emerald-500/50 bg-neutral-950 p-4">
-          <div className="flex items-center justify-between text-xs font-bold text-emerald-300 uppercase">
+        <div className="border border-white/80 bg-neutral-950 p-4">
+          <div className="flex items-center justify-between text-xs font-bold text-white uppercase">
             <span>ШУМ ВІДСІЯНО (FATIGUE)</span>
-            <Filter className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            <Filter className="h-4 w-4 text-white" aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-3xl font-bold text-emerald-400">
             {stats.noise_reduction_pct}%
@@ -38,7 +38,7 @@ export function KpiStrip({ analysis }: Props) {
           <button
             type="button"
             onClick={() => setShowNoiseDetails((v) => !v)}
-            className="mt-1 inline-flex cursor-pointer items-center gap-1 text-xs text-emerald-300/90 underline decoration-emerald-500/50 underline-offset-4 hover:text-emerald-200"
+            className="mt-1 inline-flex cursor-pointer items-center gap-1 text-xs text-white underline decoration-white/60 underline-offset-4 hover:text-emerald-300"
           >
             <span>[{stats.suppressed_events} подій подавлено]</span>
             {showNoiseDetails ? (
@@ -49,13 +49,13 @@ export function KpiStrip({ analysis }: Props) {
           </button>
         </div>
 
-        <div className="border border-rose-500/55 bg-neutral-950 p-4">
-          <div className="flex items-center justify-between text-xs font-bold text-rose-300 uppercase">
+        <div className="border border-white/80 bg-neutral-950 p-4">
+          <div className="flex items-center justify-between text-xs font-bold text-white uppercase">
             <span>ЛАНЦЮЖКИ ІНЦИДЕНТІВ</span>
-            <ShieldAlert className="h-4 w-4 text-rose-400" aria-hidden="true" />
+            <ShieldAlert className="h-4 w-4 text-white" aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-3xl font-bold text-rose-400">{incidents.length}</p>
-          <p className="mt-1 text-xs text-neutral-400">
+          <p className="mt-1 text-xs text-neutral-200">
             CRITICAL:{' '}
             <span className="bg-red-500 px-1.5 py-0.5 font-mono font-bold text-black">
               {criticalCount}
@@ -63,15 +63,15 @@ export function KpiStrip({ analysis }: Props) {
           </p>
         </div>
 
-        <div className="border border-amber-500/45 bg-neutral-950 p-4">
-          <div className="flex items-center justify-between text-xs font-bold text-amber-200 uppercase">
+        <div className="border border-white/80 bg-neutral-950 p-4">
+          <div className="flex items-center justify-between text-xs font-bold text-white uppercase">
             <span>ЧАС ПЕРВИННОГО ТРІАЖУ</span>
-            <Timer className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <Timer className="h-4 w-4 text-white" aria-hidden="true" />
           </div>
           <p className="mt-2 font-mono text-3xl font-bold text-amber-400">
             {triage_duration_ms} мс
           </p>
-          <p className="mt-1 text-xs font-bold text-emerald-400">[OK] KPI &lt; 1 ХВ ВИКОНАНО</p>
+          <p className="mt-1 text-xs font-bold text-white">[OK] KPI &lt; 1 ХВ ВИКОНАНО</p>
         </div>
       </div>
 

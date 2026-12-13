@@ -38,32 +38,32 @@ SAMPLE_EXTENSIONS = (".log", ".csv", ".jsonl", ".xml", ".txt")
 SCENARIO_METADATA: dict[str, dict[str, object]] = {
     "kness_scada_ransomware_crisis": {
         "order": 1,
-        "title": "🔥 КРИЗА BESS/SCADA: Прорив VPN → Дамп LSASS → Зупинка телеметрії та Ransomware",
+        "title": "[P1/SCADA] КРИЗА BESS/SCADA: Прорив VPN -> Дамп LSASS -> Зупинка телеметрії та Ransomware",
         "description": "Реальна загроза енергооб'єкту: брутфорс VPN підрядника, Base64 PowerShell, дамп LSASS, перехід на шлюз SCADA-BESS01, видалення тіньових копій, зупинка сервісу телеметрії та шифрування конфігурацій інверторів.",
     },
     "kness_ad_kerberoast_exfil": {
         "order": 2,
-        "title": "🕵️ КОМПРОМЕТАЦІЯ AD & ВИТІК 89 МБ: SQLi на порталі → Kerberoasting → Крадіжка проєктів СЕС",
+        "title": "[P1/AD-EXFIL] КОМПРОМЕТАЦІЯ AD & ВИТІК 89 МБ: SQLi -> Kerberoasting -> Крадіжка проєктів СЕС",
         "description": "SQL-ін'єкція на вебпорталі інверторів, розвідка домену, Kerberoasting TGS-квитка MSSQL, створення тіньового Domain Admin, архівація креслень СЕС та ексфільтрація через DNS-тунель і rclone.",
     },
     "kness_dual_front_incident": {
         "order": 3,
-        "title": "⚔️ ПОДВІЙНИЙ УДАР (2 ІНЦИДЕНТИ): Злам Linux-бастіону (OpenVPN ключі) + LOLBin у фінвідділі",
+        "title": "[DUAL-FRONT] ПОДВІЙНИЙ УДАР (2 ІНЦИДЕНТИ): Злам Linux-бастіону (OpenVPN) + LOLBin у фінвідділі",
         "description": "Дві одночасні реальні атаки серед >90% шуму: root-ескалація й викрадення PKI-ключів OpenVPN на bastion-kyiv01 та фішинговий mshta/certutil бекдор із закріпленням на ERP-DB01.",
     },
     "kness_apt_scenario": {
         "order": 4,
-        "title": "🎯 APT-ВТОРГНЕННЯ: Brute-Force SSH → Латеральний рух у домені → Закріплення на DC01",
+        "title": "[APT-CHAIN] APT-ВТОРГНЕННЯ: Brute-Force SSH -> Латеральний рух у домені -> Закріплення на DC01",
         "description": "Класичний багатоступеневий ланцюг проникнення через периметр із переходом на контролер домену.",
     },
     "kness_noise_storm": {
         "order": 5,
-        "title": "🌊 ШТОРМ АЛЕРТІВ (>97% ШУМУ): Прихована атака серед лавини WAF/Firewall сканерів",
+        "title": "[NOISE-97%] ШТОРМ АЛЕРТІВ: Прихована атака серед лавини WAF/Firewall сканерів",
         "description": "Перевірка відсіювання інформаційного шуму SOC (alert fatigue) без втрати реального інциденту.",
     },
     "kness_high_volume_2000": {
         "order": 6,
-        "title": "⚡ НАВАНТАЖЕННЯ 2000+ ПОДІЙ: Швидкісний SOC-тріаж великого потоку телеметрії (<1 с)",
+        "title": "[LOAD-2000] НАВАНТАЖЕННЯ 2000+ ПОДІЙ: Швидкісний SOC-тріаж великого потоку телеметрії (<1 с)",
         "description": "Стрес-тест продуктивності парсерів та графового корелятора на пакеті з 2000 змішаних логів.",
     },
 }

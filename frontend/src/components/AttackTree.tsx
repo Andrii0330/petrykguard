@@ -36,30 +36,31 @@ export function AttackTree({ incident, commanderLedger }: Props) {
   return (
     <section
       aria-label="Дерево атаки MITRE ATT&CK"
-      className="border border-neutral-700 bg-neutral-950 p-4"
+      className="border border-white/80 bg-neutral-950 p-4"
     >
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-neutral-800 pb-3">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-white/40 pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
+            <span className="bg-white px-1.5 py-0.5 text-xs font-bold text-black">[KILL-CHAIN]</span>
             <span
               className={`border px-2 py-0.5 font-mono text-xs ${PRIORITY_STYLES[incident.priority]}`}
             >
               [{incident.priority}]
             </span>
-            <span className="font-mono text-xs font-bold text-cyan-300">
+            <span className="font-mono text-xs font-bold text-white">
               {incident.incident_id}
             </span>
-            <span className="border border-emerald-500/40 bg-black px-2 py-0.5 font-mono text-xs text-neutral-300">
+            <span className="border border-white/60 bg-black px-2 py-0.5 font-mono text-xs text-white">
               ВПЕВНЕНІСТЬ:{' '}
               <strong className="text-emerald-400">{Math.round(incident.confidence * 100)}%</strong>
             </span>
           </div>
           <h3 className="mt-2 text-sm font-bold text-white sm:text-base">{incident.title}</h3>
-          <p className="mt-1 text-xs leading-relaxed text-neutral-300">{incident.summary}</p>
+          <p className="mt-1 text-xs leading-relaxed text-neutral-100">{incident.summary}</p>
         </div>
       </div>
 
-      <div className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-1.5 before:w-px before:bg-cyan-500/40">
+      <div className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-1.5 before:w-px before:bg-white/60">
         {incident.attack_tree.map((node) => {
           const isOpen = !!expandedNodes[node.node_id];
           const timeSpan =
@@ -71,10 +72,10 @@ export function AttackTree({ incident, commanderLedger }: Props) {
             <div key={node.node_id} className="relative">
               <span
                 aria-hidden="true"
-                className="absolute top-4 -left-[18px] h-2.5 w-2.5 border border-cyan-400 bg-cyan-400"
+                className="absolute top-4 -left-[18px] h-2.5 w-2.5 border border-white bg-white"
               />
 
-              <div className="border border-neutral-800 bg-black p-3 transition hover:border-neutral-600">
+              <div className="border border-white/50 bg-black p-3 transition hover:border-white">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 border border-cyan-500/45 bg-cyan-950/35 px-2 py-0.5 text-xs font-bold text-cyan-300">

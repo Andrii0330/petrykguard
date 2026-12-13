@@ -296,8 +296,8 @@ export function App() {
             onClick={() => setSelectedIncidentIdx(idx)}
             className={`cursor-pointer border px-3 py-1.5 text-xs font-bold transition ${
               idx === selectedIncidentIdx
-                ? 'border-amber-400 bg-amber-400 text-black'
-                : 'border-neutral-700 bg-black text-neutral-300 hover:border-amber-400 hover:text-amber-300'
+                ? 'border-white bg-white text-black'
+                : 'border-white/65 bg-black text-white hover:bg-white hover:text-black'
             }`}
           >
             <span>[{inc.incident_id}]</span> {inc.priority} ({inc.attack_tree.length} етапів)
@@ -323,10 +323,10 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-black font-mono text-neutral-100">
-      <header className="border-b-2 border-neutral-800 bg-black px-4 py-3">
+      <header className="border-b-2 border-white bg-black px-4 py-3">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center border border-emerald-400 bg-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.35)]">
+            <div className="flex h-9 w-9 items-center justify-center border-2 border-white bg-white text-black shadow-[0_0_14px_rgba(255,255,255,0.4)]">
               <Shield className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
@@ -334,11 +334,11 @@ export function App() {
                 <h1 className="text-sm font-bold tracking-wider text-white uppercase sm:text-base">
                   KNESS SOC AI Incident Assistant
                 </h1>
-                <span className="hidden border border-cyan-500/50 bg-cyan-950/30 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 sm:inline">
+                <span className="hidden border border-white bg-white px-1.5 py-0.5 text-[10px] font-bold text-black sm:inline">
                   COMMANDER v0.3
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-neutral-200">
                 [КОРЕЛЯЦІЯ АЛЕРТІВ] :: [ПРИДУШЕННЯ ШУМУ] :: [MITRE ATT&amp;CK] :: [АКТИВНЕ РЕАГУВАННЯ AI]
               </p>
             </div>
@@ -347,7 +347,7 @@ export function App() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {healthInfo ? (
               <>
-                <span className="border border-emerald-500/50 bg-emerald-950/25 px-2.5 py-1 font-mono text-neutral-200">
+                <span className="border border-white bg-black px-2.5 py-1 font-mono text-white">
                   MITRE:{' '}
                   <strong className="text-emerald-400">
                     {healthInfo.mitre_techniques_loaded}
@@ -357,7 +357,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setAiModalOpen(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 border border-cyan-400 bg-cyan-950/30 px-3 py-1 font-mono font-bold text-cyan-300 transition hover:bg-cyan-400 hover:text-black"
+                  className="inline-flex cursor-pointer items-center gap-1.5 border border-white bg-white px-3 py-1 font-mono font-bold text-black transition hover:bg-black hover:text-white"
                   title="Налаштувати AI-провайдера та API-ключ"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />

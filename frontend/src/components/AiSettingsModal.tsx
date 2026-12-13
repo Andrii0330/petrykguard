@@ -80,7 +80,7 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
       aria-labelledby="ai-settings-title"
     >
       <div className="terminal-ai-glow w-full max-w-lg bg-black">
-        <div className="flex items-center justify-between border-b-2 border-cyan-400 bg-cyan-400 px-4 py-2.5 text-black">
+        <div className="flex items-center justify-between border-b-2 border-white bg-white px-4 py-2.5 text-black">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
             <h2 id="ai-settings-title" className="text-sm font-bold tracking-wider uppercase">
@@ -91,7 +91,7 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
             type="button"
             onClick={onClose}
             aria-label="Закрити налаштування AI"
-            className="cursor-pointer border border-black p-1 text-black transition hover:bg-black hover:text-cyan-300"
+            className="cursor-pointer border border-black p-1 text-black transition hover:bg-black hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -99,7 +99,7 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
 
         <div className="space-y-4 p-5 text-xs">
           <div>
-            <span className="mb-2 block font-bold text-cyan-300 uppercase">ПРОВАЙДЕР AI</span>
+            <span className="mb-2 block font-bold text-white uppercase">ПРОВАЙДЕР AI</span>
             <div className="grid grid-cols-2 gap-2">
               {PROVIDERS.map((p) => {
                 const active = draft.provider === p.id;
@@ -113,8 +113,8 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
                     }}
                     className={`cursor-pointer border p-2.5 text-left transition ${
                       active
-                        ? 'border-cyan-400 bg-cyan-400 text-black'
-                        : 'border-neutral-700 bg-neutral-950 text-neutral-200 hover:border-cyan-400'
+                        ? 'border-white bg-white text-black'
+                        : 'border-white/50 bg-neutral-950 text-white hover:border-white'
                     }`}
                   >
                     <span className="block font-bold">{p.label}</span>

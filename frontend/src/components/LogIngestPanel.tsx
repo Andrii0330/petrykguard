@@ -85,13 +85,14 @@ export function LogIngestPanel({
   return (
     <section
       aria-label="Завантаження та фільтрація логів"
-      className="border border-neutral-700 bg-neutral-950 p-4"
+      className="border border-white/80 bg-neutral-950 p-4"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/40 pb-2.5">
         <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <span className="bg-white px-1.5 py-0.5 text-xs font-bold text-black">[INPUT]</span>
+          <Terminal className="h-4 w-4 text-white" aria-hidden="true" />
           <h2 className="text-xs font-bold tracking-wider text-white uppercase sm:text-sm">
-            [INPUT] ВИБІРКА СИРИХ ЛОГІВ (SYSLOG · WINDOWS EVENT LOGS · AUTH)
+            ВИБІРКА СИРИХ ЛОГІВ (SYSLOG · WINDOWS EVENT LOGS · AUTH)
           </h2>
           {lineCount > 0 && (
             <span className="border border-cyan-500/50 bg-cyan-950/40 px-2 py-0.5 font-mono text-xs font-bold text-cyan-300">
@@ -101,14 +102,14 @@ export function LogIngestPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs text-neutral-400">
+          <label className="flex items-center gap-2 text-xs font-bold text-white">
             <span>СЦЕНАРІЙ:</span>
             <select
               value={selectedSample}
               onChange={(e) => setSelectedSample(e.target.value)}
               disabled={samplesLoading || samples.length === 0}
               aria-label="Сценарій логів"
-              className="max-w-[440px] min-w-56 border border-neutral-600 bg-black px-2.5 py-1.5 text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none disabled:opacity-50"
+              className="max-w-[440px] min-w-56 border border-white/75 bg-black px-2.5 py-1.5 text-xs font-normal text-white focus:border-white focus:outline-none disabled:opacity-50"
             >
               {samples.map((sample) => (
                 <option key={sample.id} value={sample.id}>
@@ -150,8 +151,8 @@ export function LogIngestPanel({
       </div>
 
       {activeSampleMeta?.description && (
-        <div className="mb-3 border-l-2 border-amber-400 bg-black px-3 py-2 text-xs text-neutral-300">
-          <span className="mr-2 font-bold text-amber-300">[ОПИС КРИЗИ]:</span>
+        <div className="mb-3 border border-white/50 border-l-4 border-l-white bg-black px-3 py-2 text-xs text-white">
+          <span className="mr-2 bg-white px-1.5 py-0.5 font-bold text-black">ОПИС КРИЗИ</span>
           {activeSampleMeta.description}
         </div>
       )}
@@ -162,7 +163,7 @@ export function LogIngestPanel({
         placeholder="> Вставте сирі логи (Syslog, Windows EVTX JSON/XML, SSH/VPN Auth) або оберіть сценарій вище..."
         rows={5}
         aria-label="Поле сирих логів"
-        className="w-full border border-neutral-700 bg-black p-3 font-mono text-xs leading-relaxed text-neutral-100 placeholder:text-neutral-600 focus:border-emerald-400 focus:outline-none"
+        className="w-full border border-white/65 bg-black p-3 font-mono text-xs leading-relaxed text-white placeholder:text-neutral-400 focus:border-white focus:outline-none"
       />
 
       <div
@@ -210,10 +211,10 @@ export function LogIngestPanel({
         </p>
       )}
 
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-neutral-800 pt-3">
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-white/40 pt-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 text-xs text-neutral-400">
-            <Clock className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+            <Clock className="h-3.5 w-3.5 text-white" aria-hidden="true" />
             <span>ВІКНО ЧАСУ:</span>
           </div>
           {(['1h', '6h', '24h'] as const).map((preset) => (

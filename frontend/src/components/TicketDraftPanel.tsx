@@ -60,14 +60,14 @@ export function TicketDraftPanel({ incident, commanderLedger }: Props) {
   return (
     <section
       aria-label="Драфт інцидент-тікета"
-      className="border border-neutral-700 bg-neutral-950 p-4"
+      className="border border-white/80 bg-neutral-950 p-4"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/40 pb-3">
         <div className="flex items-center gap-2">
-          <FileText className="h-4 w-4 text-amber-400" aria-hidden="true" />
+          <span className="bg-white px-1.5 py-0.5 text-xs font-bold text-black">[TICKET]</span>
+          <FileText className="h-4 w-4 text-white" aria-hidden="true" />
           <h2 className="text-xs font-bold tracking-wider text-white uppercase sm:text-sm">
-            [TICKET] ДРАФТ ІНЦИДЕНТ-ТІКЕТА ·{' '}
-            <span className="text-amber-300">{ticket.ticket_id}</span>
+            ДРАФТ ІНЦИДЕНТ-ТІКЕТА · <span className="text-amber-300">{ticket.ticket_id}</span>
           </h2>
         </div>
 
@@ -106,11 +106,11 @@ export function TicketDraftPanel({ incident, commanderLedger }: Props) {
       </div>
 
       <div className="space-y-3 text-xs">
-        <p className="leading-relaxed text-neutral-300">{ticket.executive_summary}</p>
+        <p className="leading-relaxed text-neutral-100">{ticket.executive_summary}</p>
 
-        <div className="grid grid-cols-1 gap-2 border border-neutral-800 bg-black p-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 border border-white/50 bg-black p-3 sm:grid-cols-3">
           <div>
-            <span className="block text-[11px] font-bold text-neutral-400 uppercase">
+            <span className="block text-[11px] font-bold text-white uppercase">
               СКОМПРОМЕТОВАНІ ВУЗЛИ
             </span>
             <p className="mt-1 font-mono font-bold text-cyan-300">
@@ -118,7 +118,7 @@ export function TicketDraftPanel({ incident, commanderLedger }: Props) {
             </p>
           </div>
           <div>
-            <span className="block text-[11px] font-bold text-neutral-400 uppercase">
+            <span className="block text-[11px] font-bold text-white uppercase">
               ОБЛІКОВІ ЗАПИСИ
             </span>
             <p className="mt-1 font-mono font-bold text-amber-300">
@@ -126,7 +126,7 @@ export function TicketDraftPanel({ incident, commanderLedger }: Props) {
             </p>
           </div>
           <div>
-            <span className="block text-[11px] font-bold text-neutral-400 uppercase">
+            <span className="block text-[11px] font-bold text-white uppercase">
               АТАКУЮЧІ IP
             </span>
             <p className="mt-1 font-mono font-bold text-rose-400">
@@ -136,15 +136,15 @@ export function TicketDraftPanel({ incident, commanderLedger }: Props) {
         </div>
 
         <div>
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-emerald-400 uppercase">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-white uppercase">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             <span>ПЛАН ЛОКАЛІЗАЦІЇ ДЛЯ ЧЕРГОВОГО АДМІНІСТРАТОРА</span>
           </div>
           <ol className="space-y-1.5">
             {ticket.containment_steps.map((step, idx) => (
               <li
                 key={idx}
-                className="flex items-start gap-2.5 border border-neutral-800 bg-black px-3 py-2 text-neutral-200"
+                className="flex items-start gap-2.5 border border-white/40 bg-black px-3 py-2 text-white"
               >
                 <input
                   type="checkbox"
