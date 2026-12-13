@@ -1,8 +1,12 @@
+import json
 import httpx
 import pytest
 
 from app import llm_advisor
-from app.models import AnalysisResponse, NoiseStats
+from app.correlator import analyze_events
+from app.mitre import MitreCatalog
+from app.models import AnalysisResponse, ChatMessage, NoiseStats
+from app.parsers.detector import parse_logs
 
 
 def _analysis() -> AnalysisResponse:
@@ -64,3 +68,87 @@ async def test_provider_http_error_is_visible_without_exposing_response_body(mon
     assert response.fallback_reason is not None
     assert "503" in response.fallback_reason
     assert "sensitive provider details" not in response.fallback_reason
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_forwards_prior_history_without_duplicating_current_question(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    captured_requests: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_requests.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "Ізолюйте DC01."}]}}]},
+        )
+
+    async_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        llm_advisor.httpx,
+        "AsyncClient",
+        lambda **kwargs: async_client(transport=transport, **kwargs),
+    )
+
+    history = [
+        ChatMessage(role="user", content="Який інцидент найкритичніший?"),
+        ChatMessage(role="assistant", content="INC-001 має рівень CRITICAL."),
+        ChatMessage(role="user", content="Який наступний крок?"),
+    ]
+    resp = await llm_advisor.answer_analyst_question("Який наступний крок?", _analysis(), history)
+    assert resp.mode == "gemini"
+    assert len(captured_requests) == 1
+    contents = captured_requests[0]["contents"]
+    assert len(contents) == 3
+    assert contents[0]["role"] == "user"
+    assert "найкритичніший" in contents[0]["parts"][0]["text"]
+    assert contents[1]["role"] == "model"
+    assert "INC-001" in contents[1]["parts"][0]["text"]
+    assert contents[2]["role"] == "user"
+    assert contents[2]["parts"][0]["text"].count("Який наступний крок?") == 1
+
+
+@pytest.mark.asyncio
+async def test_ticket_enrichment_accepts_grounded_output_and_rejects_hallucinations(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    catalog = MitreCatalog.load_default()
+    events, _ = parse_logs(
+        "\n".join([
+            '{"TimeCreated":"2026-12-12T10:00:00Z","Computer":"DC01.kness.local","EventID":4624,"LogonType":10,"TargetUserName":"svc_backup","IpAddress":"91.214.124.88"}',
+            '{"TimeCreated":"2026-12-12T10:01:00Z","Computer":"DC01.kness.local","EventID":1102,"SubjectUserName":"svc_backup"}',
+        ])
+    )
+    _, incidents = analyze_events(events, catalog)
+    assert len(incidents) == 1
+
+    # 1) Grounded response -> accepted
+    grounded_payload = json.dumps({
+        "executive_summary": "Зафіксовано RDP-вхід з 91.214.124.88 під svc_backup на DC01.kness.local та очищення журналу (T1070).",
+        "containment_steps": [
+            "Заблокувати 91.214.124.88 на периметрі.",
+            "Ізолювати DC01.kness.local та скинути облікові дані svc_backup.",
+        ],
+    })
+    _mock_provider(
+        monkeypatch,
+        httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": grounded_payload}]}}]}),
+    )
+    enriched = await llm_advisor.enrich_incidents_with_llm(incidents, catalog, language="uk")
+    assert enriched[0].ticket_draft.enriched_by_llm is True
+    assert "Зафіксовано RDP-вхід" in enriched[0].ticket_draft.executive_summary
+
+    # 2) Hallucinated IP or fake MITRE ID -> rejected, keeps deterministic ticket
+    hallucinated_payload = json.dumps({
+        "executive_summary": "Атака з вигаданого IP 203.0.113.250 через T9999.",
+        "containment_steps": ["Заблокувати 203.0.113.250."],
+    })
+    _mock_provider(
+        monkeypatch,
+        httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": hallucinated_payload}]}}]}),
+    )
+    rejected = await llm_advisor.enrich_incidents_with_llm(incidents, catalog, language="uk")
+    assert rejected[0].ticket_draft.enriched_by_llm is False
+    assert "203.0.113.250" not in rejected[0].ticket_draft.markdown
+    assert "T9999" not in rejected[0].ticket_draft.markdown

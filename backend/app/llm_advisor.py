@@ -2,11 +2,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Literal
 
 import httpx
 
-from app.models import AnalysisResponse, ChatMessage, ChatResponse
+from app.mitre import MitreCatalog
+from app.models import AnalysisResponse, ChatMessage, ChatResponse, IncidentChain
+from app.parsers.common import IP_RE
+from app.ticket_generator import render_ticket_markdown
+
+MITRE_ID_RE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
+JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 
 
 def detect_llm_mode() -> Literal["gemini", "openai", "deterministic"]:
@@ -133,6 +140,201 @@ def _fallback_answer(
     return response.model_copy(update={"fallback_reason": reason})
 
 
+def _extract_prior_turns(history: list[ChatMessage], current_question: str) -> list[ChatMessage]:
+    if not history:
+        return []
+    if history[-1].role == "user" and history[-1].content.strip() == current_question.strip():
+        return history[:-1]
+    return history
+
+
+def _build_gemini_contents(prior_turns: list[ChatMessage], user_payload: str) -> list[dict[str, object]]:
+    contents: list[dict[str, object]] = []
+    for msg in prior_turns[-6:]:
+        role = "model" if msg.role == "assistant" else "user"
+        text = msg.content.strip()
+        if not text:
+            continue
+        if not contents and role == "model":
+            continue
+        if contents and contents[-1]["role"] == role:
+            parts = contents[-1]["parts"]
+            if isinstance(parts, list) and parts and isinstance(parts[0], dict):
+                parts[0]["text"] = f"{parts[0]['text']}\n\n{text}"
+        else:
+            contents.append({"role": role, "parts": [{"text": text}]})
+
+    if contents and contents[-1]["role"] == "user":
+        parts = contents[-1]["parts"]
+        if isinstance(parts, list) and parts and isinstance(parts[0], dict):
+            parts[0]["text"] = f"{parts[0]['text']}\n\n{user_payload}"
+    else:
+        contents.append({"role": "user", "parts": [{"text": user_payload}]})
+    return contents
+
+
+async def _call_llm_text(
+    mode: Literal["gemini", "openai"],
+    system_prompt: str,
+    user_payload: str,
+    prior_turns: list[ChatMessage] | None = None,
+    timeout: float = 15.0,
+) -> str:
+    turns = prior_turns or []
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        if mode == "gemini":
+            api_key = os.environ["GEMINI_API_KEY"]
+            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            contents = _build_gemini_contents(turns, user_payload)
+            resp = await client.post(
+                url,
+                params={"key": api_key},
+                json={
+                    "system_instruction": {"parts": [{"text": system_prompt}]},
+                    "contents": contents,
+                },
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return str(data["candidates"][0]["content"]["parts"][0]["text"])
+
+        api_key = os.environ["OPENAI_API_KEY"]
+        base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        msgs = [{"role": "system", "content": system_prompt}]
+        for h in turns[-4:]:
+            msgs.append({"role": h.role, "content": h.content})
+        msgs.append({"role": "user", "content": user_payload})
+        resp = await client.post(
+            f"{base}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"model": model, "messages": msgs, "temperature": 0.1},
+        )
+        resp.raise_for_status()
+        return str(resp.json()["choices"][0]["message"]["content"])
+
+
+def _is_grounded_text(
+    text: str,
+    allowed_ips: set[str],
+    catalog: MitreCatalog,
+) -> bool:
+    for tid in MITRE_ID_RE.findall(text):
+        if catalog.get_technique(tid) is None:
+            return False
+    for ip in IP_RE.findall(text):
+        if ip not in allowed_ips:
+            return False
+    return True
+
+
+async def enrich_incidents_with_llm(
+    incidents: list[IncidentChain],
+    catalog: MitreCatalog,
+    language: Literal["uk", "en"] = "uk",
+) -> list[IncidentChain]:
+    mode = detect_llm_mode()
+    if mode == "deterministic" or not incidents:
+        return incidents
+
+    lang_name = "Ukrainian" if language == "uk" else "English"
+    system_prompt = (
+        "You are a senior SOC Incident Commander enriching an incident ticket draft. "
+        f"Respond strictly in {lang_name} as raw JSON object with keys "
+        '{"executive_summary": string, "containment_steps": [string, ...]}. '
+        "Never invent any IP address, hostname, username, or MITRE ATT&CK technique ID outside the input context."
+    )
+
+    enriched: list[IncidentChain] = []
+    for idx, inc in enumerate(incidents):
+        if idx >= 2:
+            enriched.append(inc)
+            continue
+
+        allowed_ips = set(inc.attacker_ips)
+        for node in inc.attack_tree:
+            allowed_ips.update(node.source_ips)
+            for raw in node.sample_raw_logs:
+                allowed_ips.update(IP_RE.findall(raw))
+
+        inc_context = {
+            "incident_id": inc.incident_id,
+            "priority": inc.priority,
+            "affected_hosts": inc.affected_hosts,
+            "affected_users": inc.affected_users,
+            "attacker_ips": inc.attacker_ips,
+            "timeframe_utc": inc.ticket_draft.timeframe_utc,
+            "stages": [
+                {
+                    "tactic": n.tactic_label,
+                    "technique_id": n.technique.technique_id,
+                    "technique_name": n.technique.technique_name,
+                    "hosts": n.hosts,
+                    "users": n.users,
+                    "source_ips": n.source_ips,
+                    "event_count": n.event_count,
+                }
+                for n in inc.attack_tree
+            ],
+            "baseline_steps": inc.ticket_draft.containment_steps,
+        }
+        try:
+            raw_reply = await _call_llm_text(
+                mode=mode,
+                system_prompt=system_prompt,
+                user_payload=json.dumps(inc_context, ensure_ascii=False),
+                timeout=6.0,
+            )
+            cleaned = JSON_FENCE_RE.sub("", raw_reply.strip())
+            parsed = json.loads(cleaned)
+            exec_summary = str(parsed.get("executive_summary") or "").strip()
+            steps_raw = parsed.get("containment_steps")
+            if (
+                not exec_summary
+                or not isinstance(steps_raw, list)
+                or not (1 <= len(steps_raw) <= 10)
+                or not all(isinstance(s, str) and s.strip() for s in steps_raw)
+            ):
+                enriched.append(inc)
+                continue
+
+            steps = [s.strip() for s in steps_raw]
+            combined_text = "\n".join([exec_summary, *steps])
+            if not _is_grounded_text(combined_text, allowed_ips, catalog):
+                enriched.append(inc)
+                continue
+
+            raw_title = inc.title
+            md = render_ticket_markdown(
+                incident_id=inc.incident_id,
+                title=raw_title,
+                priority=inc.priority,
+                timeframe=inc.ticket_draft.timeframe_utc,
+                executive_summary=exec_summary,
+                hosts=inc.affected_hosts,
+                users=inc.affected_users,
+                ips=inc.attacker_ips,
+                attack_tree=inc.attack_tree,
+                containment_steps=steps,
+                language=language,
+            )
+            updated_ticket = inc.ticket_draft.model_copy(
+                update={
+                    "executive_summary": exec_summary,
+                    "containment_steps": steps,
+                    "markdown": md,
+                    "language": language,
+                    "enriched_by_llm": True,
+                }
+            )
+            enriched.append(inc.model_copy(update={"ticket_draft": updated_ticket}))
+        except Exception:
+            enriched.append(inc)
+
+    return enriched
+
+
 async def answer_analyst_question(
     question: str,
     analysis: AnalysisResponse,
@@ -150,40 +352,16 @@ async def answer_analyst_question(
     )
     context_json = _build_grounding_context(analysis)
     user_payload = f"TRIAGE CONTEXT:\n{context_json}\n\nANALYST QUESTION:\n{question}"
+    prior_turns = _extract_prior_turns(history, question)
 
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            if mode == "gemini":
-                api_key = os.environ["GEMINI_API_KEY"]
-                model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                resp = await client.post(
-                    url,
-                    params={"key": api_key},
-                    json={
-                        "system_instruction": {"parts": [{"text": system_prompt}]},
-                        "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
-                    },
-                )
-                resp.raise_for_status()
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-            else:
-                api_key = os.environ["OPENAI_API_KEY"]
-                base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-                model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-                msgs = [{"role": "system", "content": system_prompt}]
-                for h in history[-4:]:
-                    msgs.append({"role": h.role, "content": h.content})
-                msgs.append({"role": "user", "content": user_payload})
-                resp = await client.post(
-                    f"{base}/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    json={"model": model, "messages": msgs, "temperature": 0.1},
-                )
-                resp.raise_for_status()
-                text = resp.json()["choices"][0]["message"]["content"]
-
+        text = await _call_llm_text(
+            mode=mode,
+            system_prompt=system_prompt,
+            user_payload=user_payload,
+            prior_turns=prior_turns,
+            timeout=15.0,
+        )
         return ChatResponse(
             answer=text.strip(),
             mode=mode,

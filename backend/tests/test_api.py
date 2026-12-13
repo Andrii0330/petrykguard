@@ -79,3 +79,38 @@ def test_chat_endpoint_includes_fallback_reason(monkeypatch):
     assert response.status_code == 200
     assert response.json()["mode"] == "deterministic"
     assert "HTTP 503" in response.json()["fallback_reason"]
+
+
+def test_upload_endpoint_csv_and_size_limits(monkeypatch):
+    csv_bytes = (
+        "TimeCreated,EventID,Computer,TargetUserName,IpAddress,LogonType,CommandLine\n"
+        "2026-12-12T10:00:00Z,4624,APP-01.kness.local,svc_ops,91.214.124.88,10,\n"
+        "2026-12-12T10:01:00Z,4688,APP-01.kness.local,svc_ops,91.214.124.88,,powershell.exe -enc SQBFAFgA\n"
+    ).encode("utf-8")
+
+    ok_resp = client.post(
+        "/api/analyze/upload",
+        files={"file": ("events.csv", csv_bytes, "text/csv")},
+        data={"correlation_window_minutes": "45", "language": "en", "enrich_tickets_with_llm": "false"},
+    )
+    assert ok_resp.status_code == 200
+    body = ok_resp.json()
+    assert body["correlation_window_minutes"] == 45
+    assert len(body["incidents"]) == 1
+    assert body["incidents"][0]["ticket_draft"]["language"] == "en"
+
+    # Empty upload -> 400
+    empty_resp = client.post(
+        "/api/analyze/upload",
+        files={"file": ("empty.log", b"   \n", "text/plain")},
+    )
+    assert empty_resp.status_code == 400
+
+    # Oversized upload -> 413
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", "1024")
+    too_big = b"A" * 1500
+    big_resp = client.post(
+        "/api/analyze/upload",
+        files={"file": ("huge.log", too_big, "text/plain")},
+    )
+    assert big_resp.status_code == 413
