@@ -136,6 +136,21 @@ class AnalysisResponse(BaseModel):
     correlation_window_minutes: int = 120
 
 
+class LlmConfigOverride(BaseModel):
+    """Optional per-request AI provider configuration from the web UI."""
+
+    provider: Literal["auto", "gemini", "openai", "deterministic"] = "auto"
+    api_key: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+
+
+class LlmTestResponse(BaseModel):
+    ok: bool
+    mode: Literal["gemini", "openai", "deterministic"]
+    message: str
+
+
 class AnalyzeTextRequest(BaseModel):
     """JSON payload for analyzing pasted or sample logs."""
 
@@ -146,6 +161,7 @@ class AnalyzeTextRequest(BaseModel):
     correlation_window_minutes: int = Field(default=120, ge=1, le=1440)
     language: Literal["uk", "en"] = "uk"
     enrich_tickets_with_llm: bool = True
+    llm_config: LlmConfigOverride | None = None
 
 
 class ChatMessage(BaseModel):
@@ -159,6 +175,7 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=1)
     analysis: AnalysisResponse
     history: list[ChatMessage] = Field(default_factory=list)
+    llm_config: LlmConfigOverride | None = None
 
 
 class ChatResponse(BaseModel):

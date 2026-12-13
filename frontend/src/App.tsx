@@ -1,4 +1,4 @@
-import { Shield } from 'lucide-react';
+import { Shield, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   analyzeRawLogs,
@@ -6,13 +6,48 @@ import {
   fetchHealth,
   fetchSampleContent,
 } from './api/socClient';
+import { AiSettingsModal } from './components/AiSettingsModal';
 import { AnalystChat } from './components/AnalystChat';
 import { AttackTree } from './components/AttackTree';
 import { KpiStrip } from './components/KpiStrip';
 import { LogIngestPanel } from './components/LogIngestPanel';
 import { TicketDraftPanel } from './components/TicketDraftPanel';
-import type { AnalysisResponse } from './types/soc';
+import type { AnalysisResponse, LlmConfigOverride } from './types/soc';
 import { toUtcIso } from './utils/logIngest';
+
+const AI_CONFIG_STORAGE_KEY = 'kness_soc_ai_config';
+
+function loadInitialAiConfig(): LlmConfigOverride {
+  try {
+    const raw = sessionStorage.getItem(AI_CONFIG_STORAGE_KEY);
+    if (!raw) return { provider: 'auto' };
+    const parsed = JSON.parse(raw) as LlmConfigOverride;
+    if (parsed && parsed.provider) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return { provider: 'auto' };
+}
+
+function resolveEffectiveAiLabel(
+  cfg: LlmConfigOverride,
+  serverMode: string,
+): 'gemini' | 'openai' | 'deterministic' {
+  if (cfg.provider === 'deterministic') return 'deterministic';
+  if (cfg.provider === 'gemini') {
+    return cfg.api_key || serverMode === 'gemini' ? 'gemini' : 'deterministic';
+  }
+  if (cfg.provider === 'openai') {
+    return cfg.api_key || serverMode === 'openai' ? 'openai' : 'deterministic';
+  }
+  if (cfg.api_key) {
+    return (cfg.api_key.startsWith('AIza') || cfg.api_key.startsWith('AQ.')) && !cfg.base_url
+      ? 'gemini'
+      : 'openai';
+  }
+  if (serverMode === 'gemini' || serverMode === 'openai') return serverMode;
+  return 'deterministic';
+}
 
 export function App() {
   const [rawLogs, setRawLogs] = useState('');
@@ -27,6 +62,22 @@ export function App() {
     mitre_techniques_loaded: number;
     llm_mode: string;
   } | null>(null);
+  const [llmConfig, setLlmConfig] = useState<LlmConfigOverride>(loadInitialAiConfig);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+
+  const handleSaveAiConfig = (next: LlmConfigOverride) => {
+    setLlmConfig(next);
+    try {
+      sessionStorage.setItem(AI_CONFIG_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const effectiveAiMode = resolveEffectiveAiLabel(
+    llmConfig,
+    healthInfo?.llm_mode ?? 'deterministic',
+  );
 
   useEffect(() => {
     fetchHealth()
@@ -44,6 +95,7 @@ export function App() {
         raw_logs: text,
         start_time: toUtcIso(startTime),
         end_time: toUtcIso(endTime),
+        llm_config: llmConfig,
       });
       setAnalysis(res);
       setSelectedIncidentIdx(0);
@@ -63,6 +115,7 @@ export function App() {
         raw_logs: rawLogs,
         start_time: toUtcIso(startTime),
         end_time: toUtcIso(endTime),
+        llm_config: llmConfig,
       });
       setAnalysis(res);
       setSelectedIncidentIdx(0);
@@ -83,6 +136,7 @@ export function App() {
         file,
         start_time: toUtcIso(startTime),
         end_time: toUtcIso(endTime),
+        llm_config: llmConfig,
       });
       setAnalysis(res);
       setSelectedIncidentIdx(0);
@@ -119,9 +173,15 @@ export function App() {
                 <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-emerald-300">
                   MITRE ATT&amp;CK: {healthInfo.mitre_techniques_loaded} технік
                 </span>
-                <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-mono text-slate-300">
-                  AI: {healthInfo.llm_mode}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setAiModalOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-mono text-slate-200 transition hover:border-sky-500/60 hover:bg-slate-800"
+                  title="Налаштувати AI-провайдера та API-ключ"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                  <span>AI: {effectiveAiMode}</span>
+                </button>
               </>
             ) : (
               <span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-mono text-amber-300">
@@ -189,7 +249,13 @@ export function App() {
 
                 <div className="space-y-5 lg:col-span-5">
                   <TicketDraftPanel incident={activeIncident} />
-                  <AnalystChat key={analysis.analysis_id} analysis={analysis} />
+                  <AnalystChat
+                    key={analysis.analysis_id}
+                    analysis={analysis}
+                    llmConfig={llmConfig}
+                    effectiveMode={effectiveAiMode}
+                    onOpenAiSettings={() => setAiModalOpen(true)}
+                  />
                 </div>
               </div>
             ) : (
@@ -204,6 +270,15 @@ export function App() {
           </>
         )}
       </main>
+
+      <AiSettingsModal
+        key={aiModalOpen ? 'open' : 'closed'}
+        isOpen={aiModalOpen}
+        config={llmConfig}
+        serverDefaultMode={healthInfo?.llm_mode ?? 'deterministic'}
+        onClose={() => setAiModalOpen(false)}
+        onSave={handleSaveAiConfig}
+      />
     </div>
   );
 }

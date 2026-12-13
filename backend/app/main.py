@@ -12,9 +12,21 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.correlator import DEFAULT_CORRELATION_WINDOW_MINUTES, analyze_events
-from app.llm_advisor import answer_analyst_question, detect_llm_mode, enrich_incidents_with_llm
+from app.llm_advisor import (
+    answer_analyst_question,
+    detect_llm_mode,
+    enrich_incidents_with_llm,
+    test_llm_connection,
+)
 from app.mitre import MitreCatalog
-from app.models import AnalysisResponse, AnalyzeTextRequest, ChatRequest, ChatResponse
+from app.models import (
+    AnalysisResponse,
+    AnalyzeTextRequest,
+    ChatRequest,
+    ChatResponse,
+    LlmConfigOverride,
+    LlmTestResponse,
+)
 from app.parsers.common import parse_timestamp
 from app.parsers.detector import parse_logs
 
@@ -61,6 +73,7 @@ async def _run_triage(
     correlation_window_minutes: int = DEFAULT_CORRELATION_WINDOW_MINUTES,
     language: Literal["uk", "en"] = "uk",
     enrich_tickets_with_llm: bool = True,
+    llm_config: LlmConfigOverride | None = None,
 ) -> AnalysisResponse:
     started = time.perf_counter()
     events, warnings = parse_logs(raw_logs, start_time=start_time, end_time=end_time)
@@ -71,13 +84,18 @@ async def _run_triage(
         language=language,
     )
     if enrich_tickets_with_llm and incidents:
-        incidents = await enrich_incidents_with_llm(incidents, MITRE_CATALOG, language=language)
+        incidents = await enrich_incidents_with_llm(
+            incidents,
+            MITRE_CATALOG,
+            language=language,
+            llm_config=llm_config,
+        )
 
     elapsed_ms = max(1, int((time.perf_counter() - started) * 1000))
     return AnalysisResponse(
         analysis_id=f"TRIAGE-{uuid.uuid4().hex[:8].upper()}",
         triage_duration_ms=elapsed_ms,
-        llm_mode=detect_llm_mode(),
+        llm_mode=detect_llm_mode(llm_config),
         noise_stats=noise_stats,
         incidents=incidents,
         parse_warnings=warnings[:20],
@@ -142,6 +160,7 @@ async def analyze_text(payload: AnalyzeTextRequest) -> AnalysisResponse:
         correlation_window_minutes=payload.correlation_window_minutes,
         language=payload.language,
         enrich_tickets_with_llm=payload.enrich_tickets_with_llm,
+        llm_config=payload.llm_config,
     )
 
 
@@ -153,6 +172,10 @@ async def analyze_upload(
     correlation_window_minutes: int = Form(default=DEFAULT_CORRELATION_WINDOW_MINUTES),
     language: Literal["uk", "en"] = Form(default="uk"),
     enrich_tickets_with_llm: bool = Form(default=True),
+    llm_provider: Literal["auto", "gemini", "openai", "deterministic"] = Form(default="auto"),
+    llm_api_key: str | None = Form(default=None),
+    llm_model: str | None = Form(default=None),
+    llm_base_url: str | None = Form(default=None),
 ) -> AnalysisResponse:
     max_bytes = get_max_upload_bytes()
     raw_bytes = await file.read(max_bytes + 1)
@@ -168,6 +191,12 @@ async def analyze_upload(
     parsed_start = parse_timestamp(start_time) if start_time else None
     parsed_end = parse_timestamp(end_time) if end_time else None
     clamped_window = min(1440, max(1, correlation_window_minutes))
+    llm_config = LlmConfigOverride(
+        provider=llm_provider,
+        api_key=llm_api_key,
+        model=llm_model,
+        base_url=llm_base_url,
+    )
     return await _run_triage(
         raw_logs=raw_text,
         start_time=parsed_start,
@@ -175,9 +204,22 @@ async def analyze_upload(
         correlation_window_minutes=clamped_window,
         language=language,
         enrich_tickets_with_llm=enrich_tickets_with_llm,
+        llm_config=llm_config,
     )
+
+
+@app.post("/api/ai/test", response_model=LlmTestResponse)
+async def test_ai_settings(payload: LlmConfigOverride) -> LlmTestResponse:
+    return await test_llm_connection(payload)
 
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat_with_analyst(payload: ChatRequest) -> ChatResponse:
+    if payload.llm_config is not None:
+        return await answer_analyst_question(
+            payload.question,
+            payload.analysis,
+            payload.history,
+            llm_config=payload.llm_config,
+        )
     return await answer_analyst_question(payload.question, payload.analysis, payload.history)

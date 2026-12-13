@@ -96,6 +96,21 @@ export interface ChatMessage {
   content: string;
 }
 
+export type LlmProvider = 'auto' | 'gemini' | 'openai' | 'deterministic';
+
+export interface LlmConfigOverride {
+  provider: LlmProvider;
+  api_key?: string | null;
+  model?: string | null;
+  base_url?: string | null;
+}
+
+export interface LlmTestResponse {
+  ok: boolean;
+  mode: 'gemini' | 'openai' | 'deterministic';
+  message: string;
+}
+
 export interface ChatResponse {
   answer: string;
   mode: 'gemini' | 'openai' | 'deterministic';

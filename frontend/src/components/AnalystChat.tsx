@@ -1,11 +1,14 @@
-import { Bot, Send, User } from 'lucide-react';
+import { Bot, Send, SlidersHorizontal, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { sendAnalystChat } from '../api/socClient';
-import type { AnalysisResponse, ChatMessage, ChatResponse } from '../types/soc';
+import type { AnalysisResponse, ChatMessage, ChatResponse, LlmConfigOverride } from '../types/soc';
 import { ChatMarkdown } from './ChatMarkdown';
 
 interface Props {
   analysis: AnalysisResponse;
+  llmConfig?: LlmConfigOverride;
+  effectiveMode?: ChatResponse['mode'];
+  onOpenAiSettings?: () => void;
 }
 
 const QUICK_PROMPTS = [
@@ -21,7 +24,7 @@ const MODE_LABELS: Record<ChatResponse['mode'], string> = {
   deterministic: 'Офлайн',
 };
 
-export function AnalystChat({ analysis }: Props) {
+export function AnalystChat({ analysis, llmConfig, effectiveMode, onOpenAiSettings }: Props) {
   const activeAnalysisId = useRef(analysis.analysis_id);
   useEffect(() => {
     activeAnalysisId.current = analysis.analysis_id;
@@ -47,6 +50,7 @@ export function AnalystChat({ analysis }: Props) {
         question: trimmed,
         analysis,
         history: nextHistory,
+        llm_config: llmConfig ?? null,
       });
       if (activeAnalysisId.current !== analysis.analysis_id) return;
       setResponseModes((current) => ({
@@ -76,9 +80,22 @@ export function AnalystChat({ analysis }: Props) {
             AI-асистент аналітика SOC
           </h2>
         </div>
-        <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
-          Налаштовано: {MODE_LABELS[analysis.llm_mode]}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+            Налаштовано: {MODE_LABELS[effectiveMode ?? analysis.llm_mode]}
+          </span>
+          {onOpenAiSettings && (
+            <button
+              type="button"
+              onClick={onOpenAiSettings}
+              aria-label="Налаштування AI"
+              title="Змінити AI-провайдера або ключ"
+              className="cursor-pointer rounded border border-slate-700 bg-slate-800/80 p-1 text-slate-300 transition hover:border-sky-500/50 hover:text-white"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mb-3 flex flex-wrap gap-1.5">

@@ -2,6 +2,8 @@ import type {
   AnalysisResponse,
   ChatMessage,
   ChatResponse,
+  LlmConfigOverride,
+  LlmTestResponse,
   SampleInfo,
 } from '../types/soc';
 
@@ -38,6 +40,7 @@ export async function analyzeRawLogs(params: {
   raw_logs: string;
   start_time?: string | null;
   end_time?: string | null;
+  llm_config?: LlmConfigOverride | null;
 }): Promise<AnalysisResponse> {
   return requestJson<AnalysisResponse>('/api/analyze', {
     method: 'POST',
@@ -46,6 +49,7 @@ export async function analyzeRawLogs(params: {
       raw_logs: params.raw_logs,
       start_time: params.start_time || null,
       end_time: params.end_time || null,
+      llm_config: params.llm_config || null,
     }),
   });
 }
@@ -54,14 +58,29 @@ export async function analyzeUploadedFile(params: {
   file: File;
   start_time?: string | null;
   end_time?: string | null;
+  llm_config?: LlmConfigOverride | null;
 }): Promise<AnalysisResponse> {
   const form = new FormData();
   form.append('file', params.file);
   if (params.start_time) form.append('start_time', params.start_time);
   if (params.end_time) form.append('end_time', params.end_time);
+  if (params.llm_config) {
+    form.append('llm_provider', params.llm_config.provider);
+    if (params.llm_config.api_key) form.append('llm_api_key', params.llm_config.api_key);
+    if (params.llm_config.model) form.append('llm_model', params.llm_config.model);
+    if (params.llm_config.base_url) form.append('llm_base_url', params.llm_config.base_url);
+  }
   return requestJson<AnalysisResponse>('/api/analyze/upload', {
     method: 'POST',
     body: form,
+  });
+}
+
+export async function testAiSettings(config: LlmConfigOverride): Promise<LlmTestResponse> {
+  return requestJson<LlmTestResponse>('/api/ai/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
   });
 }
 
@@ -69,6 +88,7 @@ export async function sendAnalystChat(params: {
   question: string;
   analysis: AnalysisResponse;
   history: ChatMessage[];
+  llm_config?: LlmConfigOverride | null;
 }): Promise<ChatResponse> {
   return requestJson<ChatResponse>('/api/chat', {
     method: 'POST',

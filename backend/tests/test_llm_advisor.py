@@ -5,7 +5,7 @@ import pytest
 from app import llm_advisor
 from app.correlator import analyze_events
 from app.mitre import MitreCatalog
-from app.models import AnalysisResponse, ChatMessage, NoiseStats
+from app.models import AnalysisResponse, ChatMessage, LlmConfigOverride, NoiseStats
 from app.parsers.detector import parse_logs
 
 
@@ -152,3 +152,37 @@ async def test_ticket_enrichment_accepts_grounded_output_and_rejects_hallucinati
     assert rejected[0].ticket_draft.enriched_by_llm is False
     assert "203.0.113.250" not in rejected[0].ticket_draft.markdown
     assert "T9999" not in rejected[0].ticket_draft.markdown
+
+
+@pytest.mark.asyncio
+async def test_ui_llm_override_and_connection_test(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    _mock_provider(
+        monkeypatch,
+        httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]}),
+    )
+
+    override = LlmConfigOverride(
+        provider="openai",
+        api_key="sk-ui-session-key",
+        model="gpt-4o-mini",
+        base_url="https://api.openai.com/v1",
+    )
+    test_res = await llm_advisor.test_llm_connection(override)
+    assert test_res.ok is True
+    assert test_res.mode == "openai"
+
+    chat_res = await llm_advisor.answer_analyst_question("Що робити?", _analysis(), [], llm_config=override)
+    assert chat_res.mode == "openai"
+    assert chat_res.answer == "OK"
+
+    # Explicit deterministic override disables server key
+    monkeypatch.setenv("GEMINI_API_KEY", "server-key")
+    off_res = await llm_advisor.answer_analyst_question(
+        "Що робити?",
+        _analysis(),
+        [],
+        llm_config=LlmConfigOverride(provider="deterministic"),
+    )
+    assert off_res.mode == "deterministic"

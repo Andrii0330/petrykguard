@@ -114,3 +114,18 @@ def test_upload_endpoint_csv_and_size_limits(monkeypatch):
         files={"file": ("huge.log", too_big, "text/plain")},
     )
     assert big_resp.status_code == 413
+
+
+def test_ai_test_endpoint_offline_and_missing_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    off = client.post("/api/ai/test", json={"provider": "deterministic"})
+    assert off.status_code == 200
+    assert off.json()["ok"] is True
+    assert off.json()["mode"] == "deterministic"
+
+    missing = client.post("/api/ai/test", json={"provider": "gemini"})
+    assert missing.status_code == 200
+    assert missing.json()["ok"] is False
+    assert "API-ключ" in missing.json()["message"]

@@ -8,7 +8,14 @@ from typing import Literal
 import httpx
 
 from app.mitre import MitreCatalog
-from app.models import AnalysisResponse, ChatMessage, ChatResponse, IncidentChain
+from app.models import (
+    AnalysisResponse,
+    ChatMessage,
+    ChatResponse,
+    IncidentChain,
+    LlmConfigOverride,
+    LlmTestResponse,
+)
 from app.parsers.common import IP_RE
 from app.ticket_generator import render_ticket_markdown
 
@@ -16,12 +23,62 @@ MITRE_ID_RE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
 JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 
 
-def detect_llm_mode() -> Literal["gemini", "openai", "deterministic"]:
-    if os.getenv("GEMINI_API_KEY"):
-        return "gemini"
-    if os.getenv("OPENAI_API_KEY"):
-        return "openai"
-    return "deterministic"
+def detect_llm_mode(override: LlmConfigOverride | None = None) -> Literal["gemini", "openai", "deterministic"]:
+    mode, _, _, _, _ = resolve_llm_settings(override)
+    return mode
+
+
+def resolve_llm_settings(
+    override: LlmConfigOverride | None = None,
+) -> tuple[Literal["gemini", "openai", "deterministic"], str | None, str | None, str | None, str | None]:
+    """Resolve effective (mode, api_key, model, base_url, fallback_reason) from UI override + env."""
+    provider = override.provider if override else "auto"
+    raw_key = override.api_key.strip() if override and override.api_key else ""
+    raw_model = override.model.strip() if override and override.model else ""
+    raw_base = override.base_url.strip() if override and override.base_url else ""
+
+    if provider == "deterministic":
+        return "deterministic", None, None, None, None
+
+    if provider == "auto":
+        if raw_key:
+            # Infer provider when user pasted a key in auto mode
+            if raw_key.startswith(("AIza", "AQ.")) and not raw_base:
+                provider = "gemini"
+            else:
+                provider = "openai"
+        elif os.getenv("GEMINI_API_KEY"):
+            provider = "gemini"
+        elif os.getenv("OPENAI_API_KEY"):
+            provider = "openai"
+        else:
+            return "deterministic", None, None, None, None
+
+    if provider == "gemini":
+        key = raw_key or os.getenv("GEMINI_API_KEY") or ""
+        model = raw_model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        if not key:
+            return (
+                "deterministic",
+                None,
+                None,
+                None,
+                "Для Gemini не задано API-ключ; показано офлайн-відповідь.",
+            )
+        return "gemini", key, model, None, None
+
+    key = raw_key or os.getenv("OPENAI_API_KEY") or ""
+    model = raw_model or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    base = (raw_base or os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")).rstrip("/")
+    if not key:
+        return (
+            "deterministic",
+            None,
+            None,
+            None,
+            "Для OpenAI не задано API-ключ; показано офлайн-відповідь.",
+        )
+    return "openai", key, model, base, None
 
 
 def _build_grounding_context(analysis: AnalysisResponse) -> str:
@@ -177,14 +234,15 @@ async def _call_llm_text(
     mode: Literal["gemini", "openai"],
     system_prompt: str,
     user_payload: str,
+    api_key: str,
+    model: str,
+    base_url: str | None = None,
     prior_turns: list[ChatMessage] | None = None,
     timeout: float = 15.0,
 ) -> str:
     turns = prior_turns or []
     async with httpx.AsyncClient(timeout=timeout) as client:
         if mode == "gemini":
-            api_key = os.environ["GEMINI_API_KEY"]
-            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             contents = _build_gemini_contents(turns, user_payload)
             resp = await client.post(
@@ -199,9 +257,7 @@ async def _call_llm_text(
             data = resp.json()
             return str(data["candidates"][0]["content"]["parts"][0]["text"])
 
-        api_key = os.environ["OPENAI_API_KEY"]
-        base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        base = (base_url or "https://api.openai.com/v1").rstrip("/")
         msgs = [{"role": "system", "content": system_prompt}]
         for h in turns[-4:]:
             msgs.append({"role": h.role, "content": h.content})
@@ -233,9 +289,10 @@ async def enrich_incidents_with_llm(
     incidents: list[IncidentChain],
     catalog: MitreCatalog,
     language: Literal["uk", "en"] = "uk",
+    llm_config: LlmConfigOverride | None = None,
 ) -> list[IncidentChain]:
-    mode = detect_llm_mode()
-    if mode == "deterministic" or not incidents:
+    mode, api_key, model, base_url, _ = resolve_llm_settings(llm_config)
+    if mode == "deterministic" or not api_key or not model or not incidents:
         return incidents
 
     lang_name = "Ukrainian" if language == "uk" else "English"
@@ -284,6 +341,9 @@ async def enrich_incidents_with_llm(
                 mode=mode,
                 system_prompt=system_prompt,
                 user_payload=json.dumps(inc_context, ensure_ascii=False),
+                api_key=api_key,
+                model=model,
+                base_url=base_url,
                 timeout=6.0,
             )
             cleaned = JSON_FENCE_RE.sub("", raw_reply.strip())
@@ -335,13 +395,75 @@ async def enrich_incidents_with_llm(
     return enriched
 
 
+async def test_llm_connection(override: LlmConfigOverride | None = None) -> LlmTestResponse:
+    mode, api_key, model, base_url, missing_reason = resolve_llm_settings(override)
+    if mode == "deterministic":
+        return LlmTestResponse(
+            ok=missing_reason is None,
+            mode="deterministic",
+            message=missing_reason or "Активовано офлайн-режим (детермінований SOC-аналіз без зовнішнього AI).",
+        )
+    if not api_key or not model:
+        return LlmTestResponse(
+            ok=False,
+            mode="deterministic",
+            message="Не вказано API-ключ або назву моделі.",
+        )
+
+    provider = "Gemini" if mode == "gemini" else "OpenAI"
+    try:
+        await _call_llm_text(
+            mode=mode,
+            system_prompt="Reply with OK.",
+            user_payload="Ping",
+            api_key=api_key,
+            model=model,
+            base_url=base_url,
+            timeout=10.0,
+        )
+        return LlmTestResponse(
+            ok=True,
+            mode=mode,
+            message=f"З’єднання з {provider} ({model}) успішне.",
+        )
+    except httpx.HTTPStatusError as exc:
+        return LlmTestResponse(
+            ok=False,
+            mode=mode,
+            message=f"{provider} повернув HTTP {exc.response.status_code}. Перевірте API-ключ та модель.",
+        )
+    except httpx.TimeoutException:
+        return LlmTestResponse(
+            ok=False,
+            mode=mode,
+            message=f"{provider} не відповів вчасно (таймаут).",
+        )
+    except httpx.RequestError:
+        return LlmTestResponse(
+            ok=False,
+            mode=mode,
+            message=f"Не вдалося з’єднатися з {provider}. Перевірте мережу або Base URL.",
+        )
+    except (IndexError, KeyError, TypeError, json.JSONDecodeError):
+        return LlmTestResponse(
+            ok=False,
+            mode=mode,
+            message=f"{provider} повернув неочікуваний формат відповіді.",
+        )
+
+
 async def answer_analyst_question(
     question: str,
     analysis: AnalysisResponse,
     history: list[ChatMessage],
+    llm_config: LlmConfigOverride | None = None,
 ) -> ChatResponse:
-    mode = detect_llm_mode()
+    mode, api_key, model, base_url, missing_reason = resolve_llm_settings(llm_config)
     if mode == "deterministic":
+        if missing_reason:
+            return _fallback_answer(question, analysis, missing_reason)
+        return _deterministic_answer(question, analysis)
+    if not api_key or not model:
         return _deterministic_answer(question, analysis)
 
     system_prompt = (
@@ -359,6 +481,9 @@ async def answer_analyst_question(
             mode=mode,
             system_prompt=system_prompt,
             user_payload=user_payload,
+            api_key=api_key,
+            model=model,
+            base_url=base_url,
             prior_turns=prior_turns,
             timeout=15.0,
         )
