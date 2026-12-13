@@ -20,6 +20,7 @@ cleanup() {
   local status=$?
   trap - EXIT INT TERM
   if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
+    pkill -TERM -P "$BACKEND_PID" 2>/dev/null || true
     kill "$BACKEND_PID" 2>/dev/null || true
     wait "$BACKEND_PID" 2>/dev/null || true
   fi
@@ -44,13 +45,12 @@ report_backend_exit() {
 require_command npm
 require_command curl
 
-if command -v uv >/dev/null 2>&1; then
-  BACKEND_CMD=(uv run --python 3.12 uvicorn app.main:app --host 127.0.0.1 --port 8000)
-elif [[ -x "$BACKEND_DIR/.venv/bin/python" ]]; then
-  BACKEND_CMD=("$BACKEND_DIR/.venv/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000)
-else
+if [[ ! -x "$BACKEND_DIR/.venv/bin/uvicorn" ]]; then
   require_command uv
+  (cd "$BACKEND_DIR" && uv sync --python 3.12)
 fi
+
+BACKEND_CMD=("$BACKEND_DIR/.venv/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000)
 
 if [[ ! -d "$FRONTEND_DIR/node_modules" ]]; then
   (cd "$FRONTEND_DIR" && npm ci)
