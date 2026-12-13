@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 BACKEND_DIR="$ROOT_DIR/backend"
@@ -39,9 +41,16 @@ report_backend_exit() {
   exit 1
 }
 
-require_command uv
 require_command npm
 require_command curl
+
+if command -v uv >/dev/null 2>&1; then
+  BACKEND_CMD=(uv run --python 3.12 uvicorn app.main:app --host 127.0.0.1 --port 8000)
+elif [[ -x "$BACKEND_DIR/.venv/bin/python" ]]; then
+  BACKEND_CMD=("$BACKEND_DIR/.venv/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000)
+else
+  require_command uv
+fi
 
 if [[ ! -d "$FRONTEND_DIR/node_modules" ]]; then
   (cd "$FRONTEND_DIR" && npm ci)
@@ -56,7 +65,7 @@ trap 'exit 143' TERM
 
 (
   cd "$BACKEND_DIR"
-  exec uv run --python 3.12 uvicorn app.main:app --host 127.0.0.1 --port 8000
+  exec "${BACKEND_CMD[@]}"
 ) >"$BACKEND_LOG" 2>&1 &
 BACKEND_PID=$!
 
