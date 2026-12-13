@@ -10,6 +10,8 @@ from typing import Literal
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.correlator import DEFAULT_CORRELATION_WINDOW_MINUTES, analyze_events
 from app.llm_advisor import (
@@ -96,6 +98,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class EnsureApiPrefixMiddleware:
+    """Allow serverless rewrites (e.g. Vercel `/api/*`) to match `/api/...` routes reliably."""
+
+    def __init__(self, inner_app: object) -> None:
+        self.inner_app = inner_app
+
+    async def __call__(self, scope: dict[str, object], receive: object, send: object) -> None:
+        if scope.get("type") == "http" and os.getenv("SERVE_STATIC_FRONTEND") != "1":
+            path = str(scope.get("path") or "")
+            if path and not path.startswith(("/api/", "/docs", "/openapi.json", "/redoc")) and path != "/api":
+                scope = dict(scope)
+                scope["path"] = f"/api{path}" if path.startswith("/") else f"/api/{path}"
+        await self.inner_app(scope, receive, send)  # type: ignore[operator]
+
+
+app.add_middleware(EnsureApiPrefixMiddleware)
 
 
 async def _run_triage(
@@ -264,3 +284,19 @@ async def chat_with_analyst(payload: ChatRequest) -> ChatResponse:
             llm_config=payload.llm_config,
         )
     return await answer_analyst_question(payload.question, payload.analysis, payload.history)
+
+
+FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
+if os.getenv("SERVE_STATIC_FRONTEND") == "1" and FRONTEND_DIST_DIR.is_dir():
+    assets_dir = FRONTEND_DIST_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str) -> FileResponse:
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        candidate = (FRONTEND_DIST_DIR / full_path).resolve()
+        if full_path and candidate.is_relative_to(FRONTEND_DIST_DIR.resolve()) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_DIST_DIR / "index.html")

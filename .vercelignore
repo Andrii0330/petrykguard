@@ -1,0 +1,11 @@
+backend/.venv
+backend/.pytest_cache
+backend/tests
+.pytest_cache
+tests
+frontend/node_modules
+frontend/dist
+.vscode
+.env
+.env.local
+docs

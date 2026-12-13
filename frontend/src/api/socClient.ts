@@ -50,6 +50,9 @@ export async function analyzeRawLogs(params: {
       raw_logs: params.raw_logs,
       start_time: params.start_time || null,
       end_time: params.end_time || null,
+      ...(params.correlation_window_minutes
+        ? { correlation_window_minutes: params.correlation_window_minutes }
+        : {}),
       llm_config: params.llm_config || null,
     }),
   });

@@ -129,3 +129,22 @@ def test_ai_test_endpoint_offline_and_missing_key(monkeypatch):
     assert missing.status_code == 200
     assert missing.json()["ok"] is False
     assert "API-ключ" in missing.json()["message"]
+
+
+def test_vercel_serverless_entrypoint():
+    import importlib.util
+    from pathlib import Path
+    from fastapi import FastAPI
+
+    api_file = Path(__file__).resolve().parents[2] / "api" / "index.py"
+    spec = importlib.util.spec_from_file_location("vercel_api_index", api_file)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert isinstance(mod.app, FastAPI)
+    vercel_client = TestClient(mod.app)
+    assert vercel_client.get("/api/health").status_code == 200
+    assert vercel_client.get("/health").status_code == 200
+    samples = vercel_client.get("/api/samples").json()["samples"]
+    assert len(samples) >= 6

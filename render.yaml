@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: kness-soc-assistant
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SERVE_STATIC_FRONTEND
+        value: "1"
