@@ -83,12 +83,15 @@ export interface AnalysisResponse {
   parse_warnings: string[];
   window_start: string | null;
   window_end: string | null;
+  correlation_window_minutes?: number;
 }
 
 export interface SampleInfo {
   id: string;
   filename: string;
   line_count: number;
+  title?: string;
+  description?: string;
 }
 
 export interface ChatMessage {
@@ -111,10 +114,40 @@ export interface LlmTestResponse {
   message: string;
 }
 
+export type ChatActionType =
+  | 'set_priority'
+  | 'isolate_hosts'
+  | 'block_ips'
+  | 'disable_users'
+  | 'add_containment_steps'
+  | 'complete_all_steps'
+  | 'update_ticket_summary'
+  | 'retriage_window'
+  | 'select_incident';
+
+export interface ChatAction {
+  action_type: ChatActionType;
+  incident_id?: string | null;
+  priority?: Severity | null;
+  targets: string[];
+  steps: string[];
+  summary?: string | null;
+  window_minutes?: number | null;
+  label: string;
+}
+
+export interface CommanderLedger {
+  isolatedHosts: string[];
+  blockedIps: string[];
+  disabledUsers: string[];
+  completedTickets: string[];
+}
+
 export interface ChatResponse {
   answer: string;
   mode: 'gemini' | 'openai' | 'deterministic';
   fallback_reason?: string | null;
   referenced_incidents: string[];
   referenced_techniques: string[];
+  actions?: ChatAction[];
 }

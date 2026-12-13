@@ -52,6 +52,12 @@ def _classify_event(ev: NormalizedEvent) -> tuple[str, str, float, str] | None:
     """Map a high-signal event to (technique_id, preferred_tactic, confidence, label)."""
     tags = set(ev.signal_tags)
 
+    if "ransomware_encrypt" in tags:
+        return ("T1486", "impact", 0.97, "Ransomware File Encryption / OT Data Impact")
+    if "inhibit_recovery" in tags:
+        return ("T1490", "impact", 0.96, "Volume Shadow Copy / Recovery Deletion")
+    if "service_stop" in tags:
+        return ("T1489", "impact", 0.93, "Critical SCADA / Backup Service Stopped")
     if ev.event_code == "1102" or "audit_log_cleared" in tags:
         return ("T1070", "stealth", 0.96, "Windows Security Audit Log Cleared")
     if "credential_dump" in tags:
@@ -138,8 +144,13 @@ def _score_incident(nodes: list[AttackNode], events: list[NormalizedEvent]) -> t
     score = len(tactics) * 18
     if "AUTH_FAIL" in actions and "AUTH_SUCCESS" in actions:
         score += 25
-    if any(t.startswith(("T1059.001", "T1003", "T1070", "T1558", "T1041", "T1048", "T1218")) for t in tech_ids):
-        score += 20
+    if any(
+        t.startswith(("T1059.001", "T1003", "T1070", "T1558", "T1041", "T1048", "T1218", "T1486", "T1490", "T1489"))
+        for t in tech_ids
+    ):
+        score += 22
+    if "impact" in tactics:
+        score += 25
     if "lateral-movement" in tactics or len(hosts) >= 2:
         score += 18
     if "persistence" in tactics or "privilege-escalation" in tactics or "exfiltration" in tactics:

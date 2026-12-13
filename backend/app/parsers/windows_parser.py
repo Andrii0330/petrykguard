@@ -155,7 +155,12 @@ def _build_windows_event(data: dict[str, Any], raw_line: str, event_id: str) -> 
             noise_reason = "benign_process_access"
     elif event_code == "11":
         target_file = str(data.get("TargetFilename") or "").lower()
-        if target_file.endswith((".7z", ".rar", ".zip", ".tar.gz")):
+        if any(
+            tok in target_file
+            for tok in (".kness_locked", ".encrypted", ".locked", "readme_restore", "decrypt_instructions")
+        ):
+            tags.append("ransomware_encrypt")
+        elif target_file.endswith((".7z", ".rar", ".zip", ".tar.gz")):
             tags.append("archive_collection")
         elif target_file.endswith((".ps1", ".hta", ".bat", ".vbs", ".exe", ".dll")) and any(
             p in target_file for p in ("\\temp\\", "\\users\\public\\", "\\programdata\\", "/tmp/")

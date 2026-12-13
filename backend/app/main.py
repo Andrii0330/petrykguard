@@ -35,6 +35,38 @@ load_dotenv(REPO_ROOT / ".env")
 
 SAMPLES_DIR = REPO_ROOT / "data" / "samples"
 SAMPLE_EXTENSIONS = (".log", ".csv", ".jsonl", ".xml", ".txt")
+SCENARIO_METADATA: dict[str, dict[str, object]] = {
+    "kness_scada_ransomware_crisis": {
+        "order": 1,
+        "title": "🔥 КРИЗА BESS/SCADA: Прорив VPN → Дамп LSASS → Зупинка телеметрії та Ransomware",
+        "description": "Реальна загроза енергооб'єкту: брутфорс VPN підрядника, Base64 PowerShell, дамп LSASS, перехід на шлюз SCADA-BESS01, видалення тіньових копій, зупинка сервісу телеметрії та шифрування конфігурацій інверторів.",
+    },
+    "kness_ad_kerberoast_exfil": {
+        "order": 2,
+        "title": "🕵️ КОМПРОМЕТАЦІЯ AD & ВИТІК 89 МБ: SQLi на порталі → Kerberoasting → Крадіжка проєктів СЕС",
+        "description": "SQL-ін'єкція на вебпорталі інверторів, розвідка домену, Kerberoasting TGS-квитка MSSQL, створення тіньового Domain Admin, архівація креслень СЕС та ексфільтрація через DNS-тунель і rclone.",
+    },
+    "kness_dual_front_incident": {
+        "order": 3,
+        "title": "⚔️ ПОДВІЙНИЙ УДАР (2 ІНЦИДЕНТИ): Злам Linux-бастіону (OpenVPN ключі) + LOLBin у фінвідділі",
+        "description": "Дві одночасні реальні атаки серед >90% шуму: root-ескалація й викрадення PKI-ключів OpenVPN на bastion-kyiv01 та фішинговий mshta/certutil бекдор із закріпленням на ERP-DB01.",
+    },
+    "kness_apt_scenario": {
+        "order": 4,
+        "title": "🎯 APT-ВТОРГНЕННЯ: Brute-Force SSH → Латеральний рух у домені → Закріплення на DC01",
+        "description": "Класичний багатоступеневий ланцюг проникнення через периметр із переходом на контролер домену.",
+    },
+    "kness_noise_storm": {
+        "order": 5,
+        "title": "🌊 ШТОРМ АЛЕРТІВ (>97% ШУМУ): Прихована атака серед лавини WAF/Firewall сканерів",
+        "description": "Перевірка відсіювання інформаційного шуму SOC (alert fatigue) без втрати реального інциденту.",
+    },
+    "kness_high_volume_2000": {
+        "order": 6,
+        "title": "⚡ НАВАНТАЖЕННЯ 2000+ ПОДІЙ: Швидкісний SOC-тріаж великого потоку телеметрії (<1 с)",
+        "description": "Стрес-тест продуктивності парсерів та графового корелятора на пакеті з 2000 змішаних логів.",
+    },
+}
 MITRE_CATALOG = MitreCatalog.load_default()
 DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MiB
 
@@ -122,13 +154,22 @@ def list_samples() -> dict[str, list[dict[str, object]]]:
             p for p in sorted(SAMPLES_DIR.iterdir())
             if p.is_file() and p.suffix.lower() in SAMPLE_EXTENSIONS
         ]
+        candidates.sort(
+            key=lambda p: (
+                int(SCENARIO_METADATA.get(p.stem, {}).get("order", 99)),
+                p.name,
+            )
+        )
         for path in candidates:
             line_count = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+            meta = SCENARIO_METADATA.get(path.stem, {})
             samples.append(
                 {
                     "id": path.stem,
                     "filename": path.name,
                     "line_count": line_count,
+                    "title": meta.get("title", path.name),
+                    "description": meta.get("description", ""),
                 }
             )
     return {"samples": samples}

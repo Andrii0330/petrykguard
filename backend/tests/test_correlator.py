@@ -85,6 +85,44 @@ def test_demo_samples_meet_noise_and_volume_kpis():
     assert volume_stats.raw_events >= 2000
 
 
+def test_real_crisis_scenarios_scada_ad_and_dual_front():
+    samples_dir = Path(__file__).resolve().parents[2] / "data" / "samples"
+    catalog = MitreCatalog.load_default()
+
+    # 1) SCADA / BESS ransomware crisis
+    scada_events, scada_warns = parse_logs(
+        (samples_dir / "kness_scada_ransomware_crisis.log").read_text(encoding="utf-8")
+    )
+    scada_stats, scada_incs = analyze_events(scada_events, catalog)
+    assert scada_warns == []
+    assert scada_stats.noise_reduction_pct >= 85.0
+    assert len(scada_incs) == 1
+    scada_techs = {n.technique.technique_id for n in scada_incs[0].attack_tree}
+    assert {"T1003.001", "T1490", "T1489", "T1486", "T1070"} <= scada_techs
+    for tid in scada_techs:
+        assert catalog.get_technique(tid) is not None
+
+    # 2) AD Kerberoasting & Solar PV blueprint exfiltration
+    ad_events, ad_warns = parse_logs(
+        (samples_dir / "kness_ad_kerberoast_exfil.log").read_text(encoding="utf-8")
+    )
+    ad_stats, ad_incs = analyze_events(ad_events, catalog)
+    assert ad_warns == []
+    assert ad_stats.noise_reduction_pct >= 85.0
+    assert len(ad_incs) == 1
+    ad_techs = {n.technique.technique_id for n in ad_incs[0].attack_tree}
+    assert {"T1190", "T1558.003", "T1560", "T1071.004", "T1041"} <= ad_techs
+
+    # 3) Dual-front simultaneous Linux Bastion + Finance ERP intrusion
+    dual_events, dual_warns = parse_logs(
+        (samples_dir / "kness_dual_front_incident.log").read_text(encoding="utf-8")
+    )
+    dual_stats, dual_incs = analyze_events(dual_events, catalog)
+    assert dual_warns == []
+    assert dual_stats.noise_reduction_pct >= 85.0
+    assert len(dual_incs) == 2
+
+
 def test_burst_deduplication_collapses_alert_flood():
     lines = [
         f"2026-12-12T09:00:{i % 50:02d}Z waf-01 nginx: action=BLOCK src_ip=45.95.147.12 dst_ip=10.10.2.20 dst_port=443 uri=/login?q=UNION+SELECT+1 status=403"

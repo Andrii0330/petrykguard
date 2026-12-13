@@ -186,3 +186,55 @@ async def test_ui_llm_override_and_connection_test(monkeypatch):
         llm_config=LlmConfigOverride(provider="deterministic"),
     )
     assert off_res.mode == "deterministic"
+
+
+@pytest.mark.asyncio
+async def test_commander_actions_and_payload_decoding_offline_and_llm(monkeypatch):
+    from pathlib import Path
+
+    sample_path = Path(__file__).resolve().parents[2] / "data" / "samples" / "kness_scada_ransomware_crisis.log"
+    catalog = MitreCatalog.load_default()
+    events, _ = parse_logs(sample_path.read_text(encoding="utf-8"))
+    noise_stats, incidents = analyze_events(events, catalog)
+    analysis = AnalysisResponse(
+        analysis_id="TRIAGE-CMD01",
+        triage_duration_ms=12,
+        llm_mode="deterministic",
+        noise_stats=noise_stats,
+        incidents=incidents,
+    )
+
+    # 1) Offline payload decoding
+    decode_resp = await llm_advisor.answer_analyst_question(
+        "Декодуй пейлоад з логів і покажи хронологію",
+        analysis,
+        [],
+        llm_config=LlmConfigOverride(provider="deterministic"),
+    )
+    assert "bess_stage2.ps1" in decode_resp.answer
+
+    # 2) Offline Commander auto-containment actions
+    act_resp = await llm_advisor.answer_analyst_question(
+        "Виконай повну авто-локалізацію та підвищ пріоритет до CRITICAL",
+        analysis,
+        [],
+        llm_config=LlmConfigOverride(provider="deterministic"),
+    )
+    action_types = {a.action_type for a in act_resp.actions}
+    assert {"isolate_hosts", "block_ips", "disable_users", "add_containment_steps", "set_priority"} <= action_types
+
+    # 3) LLM <soc_actions> grounding check: strips fake MITRE IDs and rejects ungrounded IPs
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    llm_reply = (
+        "Виконую блокування `185.220.101.42` за технікою T9999.\n"
+        '<soc_actions>[{"action_type":"block_ips","targets":["185.220.101.42","203.0.113.99"],"label":"Блок IOC"}]</soc_actions>'
+    )
+    _mock_provider(
+        monkeypatch,
+        httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": llm_reply}]}}]}),
+    )
+    llm_resp = await llm_advisor.answer_analyst_question("Заблокуй атакуючий IP", analysis, [])
+    assert "<soc_actions>" not in llm_resp.answer
+    assert "T9999" not in llm_resp.answer
+    block_act = next(a for a in llm_resp.actions if a.action_type == "block_ips")
+    assert block_act.targets == ["185.220.101.42"]

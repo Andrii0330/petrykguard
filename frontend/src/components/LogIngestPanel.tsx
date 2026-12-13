@@ -45,6 +45,7 @@ export function LogIngestPanel({
   const [dragActive, setDragActive] = useState(false);
   const lineCount = rawLogs.trim() ? rawLogs.trim().split('\n').length : 0;
   const timeRangeError = validateTimeRange(startTime, endTime);
+  const activeSampleMeta = samples.find((s) => s.id === selectedSample) ?? null;
 
   useEffect(() => {
     fetchSamples()
@@ -53,7 +54,9 @@ export function LogIngestPanel({
         if (items.length > 0) setSelectedSample(items[0].id);
       })
       .catch((err) => {
-        setSampleError(err instanceof Error ? err.message : 'Не вдалося завантажити список сценаріїв');
+        setSampleError(
+          err instanceof Error ? err.message : 'Не вдалося завантажити список сценаріїв',
+        );
       })
       .finally(() => setSamplesLoading(false));
   }, []);
@@ -82,34 +85,34 @@ export function LogIngestPanel({
   return (
     <section
       aria-label="Завантаження та фільтрація логів"
-      className="rounded-xl border border-slate-800 bg-[#0F1624] p-4 shadow-lg"
+      className="border border-neutral-700 bg-neutral-950 p-4"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
         <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-sky-400" aria-hidden="true" />
-          <h2 className="text-sm font-semibold tracking-wide text-slate-100 uppercase">
-            Вибірка сирих логів (Syslog · Windows Event Logs · Auth)
+          <Terminal className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <h2 className="text-xs font-bold tracking-wider text-white uppercase sm:text-sm">
+            [INPUT] ВИБІРКА СИРИХ ЛОГІВ (SYSLOG · WINDOWS EVENT LOGS · AUTH)
           </h2>
           {lineCount > 0 && (
-            <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
-              {lineCount} рядків
+            <span className="border border-cyan-500/50 bg-cyan-950/40 px-2 py-0.5 font-mono text-xs font-bold text-cyan-300">
+              {lineCount} РЯДКІВ
             </span>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs text-slate-400">
-            <span>Сценарій</span>
+          <label className="flex items-center gap-2 text-xs text-neutral-400">
+            <span>СЦЕНАРІЙ:</span>
             <select
               value={selectedSample}
               onChange={(e) => setSelectedSample(e.target.value)}
               disabled={samplesLoading || samples.length === 0}
               aria-label="Сценарій логів"
-              className="min-w-52 rounded-lg border border-slate-700 bg-[#090D16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-500 focus:outline-none disabled:opacity-50"
+              className="max-w-[440px] min-w-56 border border-neutral-600 bg-black px-2.5 py-1.5 text-xs text-cyan-200 focus:border-cyan-400 focus:outline-none disabled:opacity-50"
             >
               {samples.map((sample) => (
                 <option key={sample.id} value={sample.id}>
-                  {sample.filename} · {sample.line_count} рядків
+                  {sample.title ?? sample.filename} ({sample.line_count} рядків)
                 </option>
               ))}
             </select>
@@ -118,9 +121,9 @@ export function LogIngestPanel({
             type="button"
             onClick={() => selectedSample && onLoadSample(selectedSample)}
             disabled={sampleLoading || isLoading || !selectedSample}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 border border-cyan-400 bg-cyan-950/35 px-3 py-1.5 text-xs font-bold text-cyan-300 uppercase transition hover:bg-cyan-400 hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {sampleLoading ? 'Завантаження...' : 'Завантажити сценарій'}
+            {sampleLoading ? 'ЗАВАНТАЖЕННЯ...' : 'ЗАВАНТАЖИТИ СЦЕНАРІЙ'}
           </button>
 
           <input
@@ -138,21 +141,28 @@ export function LogIngestPanel({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isLoading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 border border-amber-400/80 bg-amber-950/30 px-3 py-1.5 text-xs font-bold text-amber-300 uppercase transition hover:bg-amber-400 hover:text-black disabled:opacity-40"
           >
-            <FileUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            Завантажити файл
+            <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ФАЙЛ
           </button>
         </div>
       </div>
 
+      {activeSampleMeta?.description && (
+        <div className="mb-3 border-l-2 border-amber-400 bg-black px-3 py-2 text-xs text-neutral-300">
+          <span className="mr-2 font-bold text-amber-300">[ОПИС КРИЗИ]:</span>
+          {activeSampleMeta.description}
+        </div>
+      )}
+
       <textarea
         value={rawLogs}
         onChange={(e) => onRawLogsChange(e.target.value)}
-        placeholder="Вставте сирі логи (Syslog, Windows EVTX JSON/XML, SSH/VPN Auth) або натисніть «Сценарій KNESS»..."
-        rows={6}
+        placeholder="> Вставте сирі логи (Syslog, Windows EVTX JSON/XML, SSH/VPN Auth) або оберіть сценарій вище..."
+        rows={5}
         aria-label="Поле сирих логів"
-        className="w-full rounded-lg border border-slate-800 bg-[#090D16] p-3 font-mono text-xs leading-relaxed text-slate-200 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+        className="w-full border border-neutral-700 bg-black p-3 font-mono text-xs leading-relaxed text-neutral-100 placeholder:text-neutral-600 focus:border-emerald-400 focus:outline-none"
       />
 
       <div
@@ -171,79 +181,83 @@ export function LogIngestPanel({
           const file = e.dataTransfer.files[0];
           if (file) handleFile(file);
         }}
-        className={`mt-3 rounded-lg border border-dashed px-3 py-2 text-center text-xs transition ${
+        className={`mt-2.5 border border-dashed px-3 py-2 text-center text-xs transition ${
           dragActive
-            ? 'border-sky-400 bg-sky-500/10 text-sky-200'
-            : 'border-slate-700 bg-[#090D16]/60 text-slate-400'
+            ? 'border-cyan-400 bg-cyan-950/30 text-cyan-200'
+            : 'border-neutral-700 bg-black text-neutral-400'
         }`}
       >
-        Перетягніть .log, .txt, .json або .xml сюди; CSV покаже пояснення без завантаження
+        [DROPZONE] Перетягніть .log, .txt, .json або .xml сюди; CSV покаже пояснення без завантаження
       </div>
 
       {samplesLoading && (
-        <p className="mt-2 text-xs text-slate-500" role="status">
-          Завантаження списку сценаріїв...
+        <p className="mt-2 text-xs text-neutral-500" role="status">
+          &gt; Завантаження списку сценаріїв...
         </p>
       )}
       {sampleError && (
         <p className="mt-2 text-xs text-amber-300" role="status">
-          Сценарії недоступні: {sampleError}. Ручний ввід і завантаження файлу залишаються доступними.
+          [УВАГА] Сценарії недоступні: {sampleError}. Ручний ввід і завантаження файлу залишаються
+          доступними.
         </p>
       )}
       {fileError && (
-        <p className="mt-2 text-xs text-amber-300" role="alert">
-          {fileError}
+        <p
+          className="mt-2 border border-amber-400 bg-amber-950/30 px-2.5 py-1.5 text-xs text-amber-200"
+          role="alert"
+        >
+          [УВАГА] {fileError}
         </p>
       )}
 
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            <span>Вікно часу (локально):</span>
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-neutral-800 pt-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-neutral-400">
+            <Clock className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+            <span>ВІКНО ЧАСУ:</span>
           </div>
           {(['1h', '6h', '24h'] as const).map((preset) => (
             <button
               key={preset}
               type="button"
               onClick={() => applyPreset(preset)}
-              className="rounded-md border border-slate-700 bg-slate-800/70 px-2 py-1 text-[11px] text-slate-300 hover:border-sky-500/50 hover:text-white"
+              className="cursor-pointer border border-cyan-500/50 bg-black px-2.5 py-1 text-[11px] font-bold text-cyan-300 transition hover:bg-cyan-400 hover:text-black"
             >
-              {preset}
+              [{preset}]
             </button>
           ))}
           <button
             type="button"
             onClick={() => applyPreset('clear')}
-            className="rounded-md border border-slate-700 bg-slate-800/70 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-500 hover:text-white"
+            className="cursor-pointer border border-neutral-600 bg-black px-2.5 py-1 text-[11px] font-bold text-neutral-300 transition hover:border-rose-400 hover:text-rose-300"
           >
-            Очистити
+            [СКИНУТИ]
           </button>
-          <label className="flex items-center gap-1.5 text-xs text-slate-400">
-            <span>Від</span>
+          <label className="flex items-center gap-1.5 text-xs text-neutral-400">
+            <span>ВІД</span>
             <input
               type="datetime-local"
               value={fromUtcToLocalInput(startTime)}
               onChange={(e) => onStartTimeChange(e.target.value)}
               aria-label="Початок часового вікна"
-              className="w-44 rounded-md border border-slate-800 bg-[#090D16] px-2.5 py-1.5 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+              className="w-44 border border-neutral-700 bg-black px-2.5 py-1.5 font-mono text-xs text-neutral-100 focus:border-cyan-400 focus:outline-none"
             />
           </label>
-          <label className="flex items-center gap-1.5 text-xs text-slate-400">
-            <span>До</span>
+          <label className="flex items-center gap-1.5 text-xs text-neutral-400">
+            <span>ДО</span>
             <input
               type="datetime-local"
               value={fromUtcToLocalInput(endTime)}
               onChange={(e) => onEndTimeChange(e.target.value)}
               aria-label="Кінець часового вікна"
-              className="w-44 rounded-md border border-slate-800 bg-[#090D16] px-2.5 py-1.5 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+              className="w-44 border border-neutral-700 bg-black px-2.5 py-1.5 font-mono text-xs text-neutral-100 focus:border-cyan-400 focus:outline-none"
             />
           </label>
         </div>
 
         {timeRangeError && (
-          <p role="alert" className="basis-full text-xs text-red-300">
-            {timeRangeError}
+          <p role="alert" className="basis-full text-xs text-rose-400">
+            [ПОМИЛКА ДІАПАЗОНУ]: {timeRangeError}
           </p>
         )}
 
@@ -251,10 +265,10 @@ export function LogIngestPanel({
           type="button"
           onClick={onAnalyzeText}
           disabled={isLoading || !rawLogs.trim() || !!timeRangeError}
-          className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 border-2 border-emerald-400 bg-emerald-400 px-5 py-2 text-xs font-bold tracking-wider text-black uppercase shadow-[0_0_16px_rgba(52,211,153,0.3)] transition hover:bg-black hover:text-emerald-300 disabled:cursor-not-allowed disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500 disabled:shadow-none"
         >
-          <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-          {isLoading ? 'Кореляція...' : 'Запустити SOC-тріаж'}
+          <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+          {isLoading ? 'КОРЕЛЯЦІЯ...' : 'ЗАПУСТИТИ SOC-ТРІАЖ'}
         </button>
       </div>
     </section>

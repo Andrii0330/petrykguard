@@ -1,4 +1,13 @@
-import { CheckCircle2, Eye, EyeOff, Loader2, RotateCcw, SlidersHorizontal, X, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  RotateCcw,
+  SlidersHorizontal,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { useState } from 'react';
 import { testAiSettings } from '../api/socClient';
 import type { LlmConfigOverride, LlmProvider, LlmTestResponse } from '../types/soc';
@@ -12,10 +21,14 @@ interface Props {
 }
 
 const PROVIDERS: Array<{ id: LlmProvider; label: string; hint: string }> = [
-  { id: 'auto', label: 'Авто (.env)', hint: 'Використовує ключ із .env сервера або введений ключ' },
-  { id: 'gemini', label: 'Google Gemini', hint: 'Gemini API (gemini-3.5-flash-lite)' },
-  { id: 'openai', label: 'OpenAI / Сумісний', hint: 'OpenAI, Groq, OpenRouter, Ollama' },
-  { id: 'deterministic', label: 'Тільки офлайн', hint: 'Без зовнішніх AI-запитів' },
+  {
+    id: 'auto',
+    label: 'АВТО (.ENV)',
+    hint: 'Використовує ключ із .env сервера або введений ключ',
+  },
+  { id: 'gemini', label: 'GOOGLE GEMINI', hint: 'Gemini API (gemini-3.5-flash-lite)' },
+  { id: 'openai', label: 'OPENAI / СУМІСНИЙ', hint: 'OpenAI, Groq, OpenRouter, Ollama' },
+  { id: 'deterministic', label: 'ТІЛЬКИ ОФЛАЙН', hint: 'Без зовнішніх AI-запитів' },
 ];
 
 export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, onSave }: Props) {
@@ -49,39 +62,44 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
   };
 
   const handleReset = () => {
-    const resetCfg: LlmConfigOverride = { provider: 'auto', api_key: '', model: '', base_url: '' };
+    const resetCfg: LlmConfigOverride = {
+      provider: 'auto',
+      api_key: '',
+      model: '',
+      base_url: '',
+    };
     setDraft(resetCfg);
     setTestResult(null);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ai-settings-title"
     >
-      <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-[#0F1624] p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="terminal-ai-glow w-full max-w-lg bg-black">
+        <div className="flex items-center justify-between border-b-2 border-cyan-400 bg-cyan-400 px-4 py-2.5 text-black">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-sky-400" aria-hidden="true" />
-            <h2 id="ai-settings-title" className="text-sm font-semibold text-slate-100">
-              Налаштування AI-асистента
+            <SlidersHorizontal className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+            <h2 id="ai-settings-title" className="text-sm font-bold tracking-wider uppercase">
+              CFG // НАЛАШТУВАННЯ AI-АСИСТЕНТА
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Закрити налаштування AI"
-            className="cursor-pointer rounded-md p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+            className="cursor-pointer border border-black p-1 text-black transition hover:bg-black hover:text-cyan-300"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-4 text-xs">
+        <div className="space-y-4 p-5 text-xs">
           <div>
-            <span className="mb-2 block font-semibold text-slate-300">Провайдер AI</span>
+            <span className="mb-2 block font-bold text-cyan-300 uppercase">ПРОВАЙДЕР AI</span>
             <div className="grid grid-cols-2 gap-2">
               {PROVIDERS.map((p) => {
                 const active = draft.provider === p.id;
@@ -93,29 +111,35 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
                       setDraft((prev) => ({ ...prev, provider: p.id }));
                       setTestResult(null);
                     }}
-                    className={`cursor-pointer rounded-lg border p-2.5 text-left transition ${
+                    className={`cursor-pointer border p-2.5 text-left transition ${
                       active
-                        ? 'border-sky-500 bg-sky-500/15 text-sky-100'
-                        : 'border-slate-800 bg-[#090D16] text-slate-300 hover:border-slate-700'
+                        ? 'border-cyan-400 bg-cyan-400 text-black'
+                        : 'border-neutral-700 bg-neutral-950 text-neutral-200 hover:border-cyan-400'
                     }`}
                   >
-                    <span className="block font-semibold">{p.label}</span>
-                    <span className="mt-0.5 block text-[11px] text-slate-400">{p.hint}</span>
+                    <span className="block font-bold">{p.label}</span>
+                    <span
+                      className={`mt-0.5 block text-[11px] ${
+                        active ? 'text-neutral-900' : 'text-neutral-400'
+                      }`}
+                    >
+                      {p.hint}
+                    </span>
                   </button>
                 );
               })}
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-400">
-              Серверний режим за замовчуванням (<code className="font-mono text-slate-300">.env</code>):{' '}
-              <span className="font-mono text-sky-300">{serverDefaultMode}</span>
+            <p className="mt-2 text-[11px] text-neutral-400">
+              Серверний режим за замовчуванням (<code className="text-neutral-200">.env</code>):{' '}
+              <span className="font-bold text-emerald-400 uppercase">{serverDefaultMode}</span>
             </p>
           </div>
 
           {!isOffline && (
             <>
               <div>
-                <label className="mb-1 block font-semibold text-slate-300" htmlFor="ai-api-key">
-                  API-ключ (зберігається лише в поточній вкладці)
+                <label className="mb-1 block font-bold text-white uppercase" htmlFor="ai-api-key">
+                  API-КЛЮЧ (ЛИШЕ В ПОТОЧНІЙ ВКЛАДЦІ)
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -128,17 +152,17 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
                     }}
                     placeholder={
                       draft.provider === 'auto'
-                        ? 'Залиште порожнім для ключа з .env або вставте AIza... / sk-...'
-                        : 'Вставте API-ключ (або залиште порожнім для .env)'
+                        ? 'Порожньо = ключ із .env, або вставте AIza... / sk-...'
+                        : 'Вставте API-ключ (або порожньо для .env)'
                     }
                     autoComplete="off"
-                    className="w-full rounded-lg border border-slate-800 bg-[#090D16] py-2 pr-9 pl-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                    className="w-full border border-neutral-700 bg-neutral-950 py-2 pr-9 pl-3 font-mono text-xs text-white placeholder:text-neutral-500 focus:border-cyan-400 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowKey((v) => !v)}
                     aria-label={showKey ? 'Приховати ключ' : 'Показати ключ'}
-                    className="absolute right-2 cursor-pointer rounded p-1 text-slate-400 hover:text-slate-200"
+                    className="absolute right-2 cursor-pointer p-1 text-neutral-400 hover:text-cyan-300"
                   >
                     {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
@@ -147,8 +171,8 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
 
               <div className={`grid gap-3 ${showBaseUrl ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
                 <div>
-                  <label className="mb-1 block font-semibold text-slate-300" htmlFor="ai-model">
-                    Модель (опційно)
+                  <label className="mb-1 block font-bold text-white uppercase" htmlFor="ai-model">
+                    МОДЕЛЬ (ОПЦІЙНО)
                   </label>
                   <input
                     id="ai-model"
@@ -159,14 +183,17 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
                       setTestResult(null);
                     }}
                     placeholder={defaultModelPlaceholder}
-                    className="w-full rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                    className="w-full border border-neutral-700 bg-neutral-950 px-3 py-2 font-mono text-xs text-white placeholder:text-neutral-500 focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
 
                 {showBaseUrl && (
                   <div>
-                    <label className="mb-1 block font-semibold text-slate-300" htmlFor="ai-base-url">
-                      Base URL (опційно)
+                    <label
+                      className="mb-1 block font-bold text-white uppercase"
+                      htmlFor="ai-base-url"
+                    >
+                      BASE URL (ОПЦІЙНО)
                     </label>
                     <input
                       id="ai-base-url"
@@ -177,7 +204,7 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
                         setTestResult(null);
                       }}
                       placeholder="https://api.openai.com/v1"
-                      className="w-full rounded-lg border border-slate-800 bg-[#090D16] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                      className="w-full border border-neutral-700 bg-neutral-950 px-3 py-2 font-mono text-xs text-white placeholder:text-neutral-500 focus:border-cyan-400 focus:outline-none"
                     />
                   </div>
                 )}
@@ -188,40 +215,40 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
           {testResult && (
             <div
               role="status"
-              className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+              className={`flex items-start gap-2 border px-3 py-2.5 text-xs ${
                 testResult.ok
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                  : 'border-red-500/40 bg-red-950/40 text-red-200'
+                  ? 'border-emerald-400 bg-emerald-950/30 text-emerald-200'
+                  : 'border-rose-500 bg-rose-950/30 text-rose-200'
               }`}
             >
               {testResult.ok ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               ) : (
-                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               )}
               <span>{testResult.message}</span>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800 pt-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleTest}
                 disabled={testing}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 border border-amber-400 bg-amber-950/30 px-3 py-1.5 text-xs font-bold text-amber-300 uppercase transition hover:bg-amber-400 hover:text-black disabled:opacity-40"
               >
                 {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Перевірити з’єднання
+                ПЕРЕВІРИТИ
               </button>
 
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+                className="inline-flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs text-neutral-400 uppercase transition hover:text-rose-300"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Скинути
+                СКИНУТИ
               </button>
             </div>
 
@@ -229,9 +256,9 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
               <button
                 type="button"
                 onClick={onClose}
-                className="cursor-pointer rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
+                className="cursor-pointer border border-neutral-600 px-3 py-1.5 text-xs font-bold text-neutral-300 uppercase transition hover:border-white hover:text-white"
               >
-                Скасувати
+                СКАСУВАТИ
               </button>
               <button
                 type="button"
@@ -244,9 +271,9 @@ export function AiSettingsModal({ isOpen, config, serverDefaultMode, onClose, on
                   });
                   onClose();
                 }}
-                className="cursor-pointer rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+                className="cursor-pointer border border-emerald-400 bg-emerald-400 px-4 py-1.5 text-xs font-bold text-black uppercase transition hover:bg-black hover:text-emerald-300"
               >
-                Зберегти
+                ЗБЕРЕГТИ
               </button>
             </div>
           </div>

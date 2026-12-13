@@ -104,12 +104,51 @@ def tag_command_signals(command_line: str | None) -> list[str]:
         tags.append("lateral_tool")
     if any(tok in low for tok in ("schtasks", "reg add", "sc create", "new-service")):
         tags.append("persistence_cmd")
-    if any(tok in low for tok in ("7z ", "7za ", "rar a", "winrar", "tar -cz", "tar czf", "compress-archive", "zip -r")):
+    if any(
+        tok in low
+        for tok in (
+            "vssadmin delete shadows",
+            "vssadmin.exe delete shadows",
+            "wbadmin delete catalog",
+            "bcdedit /set",
+            "recoveryenabled no",
+            "delete shadows /all",
+        )
+    ):
+        tags.append("inhibit_recovery")
+
+    if any(
+        tok in low
+        for tok in (
+            "net stop ",
+            "net.exe stop ",
+            "sc stop ",
+            "sc.exe stop ",
+            "stop-service ",
+            "systemctl stop ",
+        )
+    ):
+        tags.append("service_stop")
+
+    if any(
+        tok in low
+        for tok in (
+            "--encrypt",
+            ".kness_locked",
+            "readme_restore.txt",
+            "ransom",
+            "cipher /w:",
+        )
+    ):
+        tags.append("ransomware_encrypt")
+
+    if any(tok in low for tok in ("7z ", "7z.exe ", "7za ", "rar a", "winrar", "tar -cz", "tar czf", "compress-archive", "zip -r")):
         tags.append("archive_collection")
     if any(
         tok in low
         for tok in (
             "rclone ",
+            "rclone.exe ",
             "mega-put",
             "--upload-file",
             "curl -t ",

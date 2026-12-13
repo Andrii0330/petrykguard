@@ -178,9 +178,36 @@ class ChatRequest(BaseModel):
     llm_config: LlmConfigOverride | None = None
 
 
+ChatActionType = Literal[
+    "set_priority",
+    "isolate_hosts",
+    "block_ips",
+    "disable_users",
+    "add_containment_steps",
+    "complete_all_steps",
+    "update_ticket_summary",
+    "retriage_window",
+    "select_incident",
+]
+
+
+class ChatAction(BaseModel):
+    """Executable workspace mutation authorized by the SOC AI Incident Commander."""
+
+    action_type: ChatActionType
+    incident_id: str | None = None
+    priority: Severity | None = None
+    targets: list[str] = Field(default_factory=list)
+    steps: list[str] = Field(default_factory=list)
+    summary: str | None = None
+    window_minutes: int | None = None
+    label: str
+
+
 class ChatResponse(BaseModel):
     answer: str
     mode: Literal["gemini", "openai", "deterministic"]
     fallback_reason: str | None = None
     referenced_incidents: list[str] = Field(default_factory=list)
     referenced_techniques: list[str] = Field(default_factory=list)
+    actions: list[ChatAction] = Field(default_factory=list)

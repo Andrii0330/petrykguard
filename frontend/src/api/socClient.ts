@@ -40,6 +40,7 @@ export async function analyzeRawLogs(params: {
   raw_logs: string;
   start_time?: string | null;
   end_time?: string | null;
+  correlation_window_minutes?: number;
   llm_config?: LlmConfigOverride | null;
 }): Promise<AnalysisResponse> {
   return requestJson<AnalysisResponse>('/api/analyze', {
