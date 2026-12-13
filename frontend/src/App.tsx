@@ -12,6 +12,7 @@ import { KpiStrip } from './components/KpiStrip';
 import { LogIngestPanel } from './components/LogIngestPanel';
 import { TicketDraftPanel } from './components/TicketDraftPanel';
 import type { AnalysisResponse } from './types/soc';
+import { toUtcIso } from './utils/logIngest';
 
 export function App() {
   const [rawLogs, setRawLogs] = useState('');
@@ -33,16 +34,16 @@ export function App() {
       .catch(() => setHealthInfo(null));
   }, []);
 
-  const handleLoadSample = async () => {
+  const handleLoadSample = async (sampleId: string) => {
     setSampleLoading(true);
     setError(null);
     try {
-      const text = await fetchSampleContent('kness_apt_scenario');
+      const text = await fetchSampleContent(sampleId);
       setRawLogs(text);
       const res = await analyzeRawLogs({
         raw_logs: text,
-        start_time: startTime || null,
-        end_time: endTime || null,
+        start_time: toUtcIso(startTime),
+        end_time: toUtcIso(endTime),
       });
       setAnalysis(res);
       setSelectedIncidentIdx(0);
@@ -60,8 +61,8 @@ export function App() {
     try {
       const res = await analyzeRawLogs({
         raw_logs: rawLogs,
-        start_time: startTime || null,
-        end_time: endTime || null,
+        start_time: toUtcIso(startTime),
+        end_time: toUtcIso(endTime),
       });
       setAnalysis(res);
       setSelectedIncidentIdx(0);
@@ -80,8 +81,8 @@ export function App() {
       setRawLogs(textPreview);
       const res = await analyzeUploadedFile({
         file,
-        start_time: startTime || null,
-        end_time: endTime || null,
+        start_time: toUtcIso(startTime),
+        end_time: toUtcIso(endTime),
       });
       setAnalysis(res);
       setSelectedIncidentIdx(0);
@@ -188,7 +189,7 @@ export function App() {
 
                 <div className="space-y-5 lg:col-span-5">
                   <TicketDraftPanel incident={activeIncident} />
-                  <AnalystChat analysis={analysis} />
+                  <AnalystChat key={analysis.analysis_id} analysis={analysis} />
                 </div>
               </div>
             ) : (

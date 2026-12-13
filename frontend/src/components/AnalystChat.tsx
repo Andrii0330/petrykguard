@@ -1,7 +1,8 @@
 import { Bot, Send, User } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sendAnalystChat } from '../api/socClient';
 import type { AnalysisResponse, ChatMessage, ChatResponse } from '../types/soc';
+import { ChatMarkdown } from './ChatMarkdown';
 
 interface Props {
   analysis: AnalysisResponse;
@@ -21,6 +22,10 @@ const MODE_LABELS: Record<ChatResponse['mode'], string> = {
 };
 
 export function AnalystChat({ analysis }: Props) {
+  const activeAnalysisId = useRef(analysis.analysis_id);
+  useEffect(() => {
+    activeAnalysisId.current = analysis.analysis_id;
+  }, [analysis.analysis_id]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [responseModes, setResponseModes] = useState<
     Record<number, Pick<ChatResponse, 'mode' | 'fallback_reason'>>
@@ -43,6 +48,7 @@ export function AnalystChat({ analysis }: Props) {
         analysis,
         history: nextHistory,
       });
+      if (activeAnalysisId.current !== analysis.analysis_id) return;
       setResponseModes((current) => ({
         ...current,
         [nextHistory.length]: {
@@ -130,7 +136,11 @@ export function AnalystChat({ analysis }: Props) {
                       : 'border border-slate-800 bg-[#0F1624] text-slate-200'
                   }`}
                 >
-                  {msg.content}
+                  {msg.role === 'assistant' ? (
+                    <ChatMarkdown text={msg.content} />
+                  ) : (
+                    msg.content
+                  )}
                 </div>
               </div>
               {msg.role === 'user' && (
